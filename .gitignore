@@ -1,0 +1,32 @@
+# --- Derleme çıktıları ---
+[Bb]in/
+[Oo]bj/
+artifacts/
+TestResults/
+*.trx
+
+# --- IDE dosyaları ---
+.vs/
+.idea/
+*.user
+*.suo
+*.DotSettings.user
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+
+# --- Yerel veri (veri politikası: ham veri ve veritabanı repoya girmez) ---
+*.db
+*.db-shm
+*.db-wal
+data/raw/
+data/cache/
+
+# --- Yerel belgeler ---
+docs/
+
+# --- Gizli bilgiler (API anahtarları koda ve repoya yazılmaz) ---
+appsettings.Development.json
+appsettings.Local.json
+*.secrets.json
+.env

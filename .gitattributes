@@ -1,0 +1,15 @@
+# Satır sonları: repoda LF tutulur, her işletim sistemi kendi biçiminde açar.
+# Mac (LF) ve Windows (CRLF) arasında "her satır değişmiş" sorununu önler.
+* text=auto
+
+# Visual Studio solution dosyası Windows satır sonuyla kalsın.
+*.sln text eol=crlf
+
+# İkili dosyalar
+*.png binary
+*.jpg binary
+*.ico binary
+*.zip binary
+*.pdf binary
+*.docx binary
+*.db binary

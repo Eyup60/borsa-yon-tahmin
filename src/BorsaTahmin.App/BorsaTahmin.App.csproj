@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- App: Avalonia masaüstü arayüzü (MVVM). Sorumlu: Eyüp. Servisleri DI ile bağlar; iş mantığı içermez (NFR-09). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>BorsaTahmin.App</RootNamespace>
+    <UserSecretsId>borsatahmin-grup11</UserSecretsId>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BorsaTahmin.Core\BorsaTahmin.Core.csproj" />
+    <ProjectReference Include="..\BorsaTahmin.Data\BorsaTahmin.Data.csproj" />
+    <ProjectReference Include="..\BorsaTahmin.ML\BorsaTahmin.ML.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="ScottPlot.Avalonia" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Repodaki eğitilmiş modeller uygulamanın yanına kopyalanır (paketle gelen modeller). -->
+    <None Include="..\..\models\*.zip;..\..\models\*.json" LinkBase="models" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BorsaTahmin.Tests" />
+  </ItemGroup>
+
+</Project>

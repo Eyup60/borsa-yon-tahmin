@@ -1,0 +1,89 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:BorsaTahmin.App.ViewModels"
+        xmlns:views="using:BorsaTahmin.App.Views"
+        x:Class="BorsaTahmin.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="Borsa Yön Tahmin"
+        Width="1280" Height="800" MinWidth="1000" MinHeight="640"
+        Background="#F5F7FA">
+
+    <DockPanel>
+
+        <!-- Üst çubuk -->
+        <Border DockPanel.Dock="Top" Background="#13294B" Padding="16,10">
+            <TextBlock Text="Borsa Yön Tahmin" Foreground="White" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" />
+        </Border>
+
+        <!-- Alt çubuk: sorumluluk reddi ve durum (UI-09) -->
+        <Border DockPanel.Dock="Bottom" Background="#FDF2F2" BorderBrush="#F3C7C7" BorderThickness="0,1,0,0" Padding="16,6">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding Disclaimer}" Foreground="#7F1D1D" FontSize="12" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding StatusText}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+
+        <!-- Başlangıç hatası (UI-10) -->
+        <Border DockPanel.Dock="Top" Background="#FEF3C7" Padding="16,6" IsVisible="{Binding HasStartupError}">
+            <TextBlock Text="{Binding StartupError}" Foreground="#92400E" />
+        </Border>
+
+        <TabControl Margin="10,6,10,10">
+
+            <!-- ===================== Genel Bakış ===================== -->
+            <TabItem Header="Genel Bakış">
+                <Grid ColumnDefinitions="230,*,300" Margin="0,8,0,0">
+
+                    <!-- Sol: hisse paneli (UI-02) -->
+                    <Border Classes="panel" Margin="0,0,10,0">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Text="Hisseler" Classes="h" />
+                            <ListBox ItemsSource="{Binding StockList.Stocks}" SelectedItem="{Binding StockList.SelectedStock}" Background="Transparent">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:StockItemViewModel">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Symbol}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding Name}" Classes="muted" FontSize="11" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" HorizontalAlignment="Right">
+                                                <TextBlock Text="{Binding LastCloseText}" HorizontalAlignment="Right" />
+                                                <TextBlock Text="{Binding ChangeText}" FontSize="11" HorizontalAlignment="Right"
+                                                           Classes.up="{Binding IsUp}" Classes.down="{Binding IsDown}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Orta: grafik (UI-03) ve haber paneli alanı -->
+                    <Grid Grid.Column="1" RowDefinitions="3*,2*">
+                        <views:PriceChartView DataContext="{Binding Chart}" Margin="0,0,0,10" />
+                        <Border Grid.Row="1" Classes="placeholder">
+                            <TextBlock Text="Haberler paneli (UI-04, UI-05)" />
+                        </Border>
+                    </Grid>
+
+                    <!-- Sağ: tahmin paneli alanı -->
+                    <Border Grid.Column="2" Classes="placeholder" Margin="10,0,0,0">
+                        <TextBlock Text="Tahmin kartı ve Model A/B (UI-06)" />
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="Model Karşılaştırma">
+                <Border Classes="placeholder" Margin="0,8,0,0">
+                    <TextBlock Text="Model A / Model B karşılaştırması (UI-07)" />
+                </Border>
+            </TabItem>
+
+            <TabItem Header="Veri Kaynakları">
+                <Border Classes="placeholder" Margin="0,8,0,0">
+                    <TextBlock Text="Veri kaynakları ve güncelleme (UI-01, UI-08)" />
+                </Border>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>

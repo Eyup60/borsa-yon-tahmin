@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Birim ve entegrasyon testleri (xUnit v3). Atlanmış (Skip) testler, üyelerin uygulayacağı gereksinimlerin şartnamesidir. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>BorsaTahmin.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="NSubstitute" />
+    <PackageReference Include="Avalonia.Headless.XUnit" />
+    <PackageReference Include="Avalonia.Skia" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\BorsaTahmin.Core\BorsaTahmin.Core.csproj" />
+    <ProjectReference Include="..\..\src\BorsaTahmin.Data\BorsaTahmin.Data.csproj" />
+    <ProjectReference Include="..\..\src\BorsaTahmin.ML\BorsaTahmin.ML.csproj" />
+    <ProjectReference Include="..\..\src\BorsaTahmin.App\BorsaTahmin.App.csproj" />
+  </ItemGroup>
+
+</Project>

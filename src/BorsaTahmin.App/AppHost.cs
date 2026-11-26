@@ -1,0 +1,59 @@
+using BorsaTahmin.App.Logging;
+using BorsaTahmin.App.Services;
+using BorsaTahmin.App.ViewModels;
+using BorsaTahmin.Core.Abstractions;
+using BorsaTahmin.Core.Options;
+using BorsaTahmin.ML;
+using CommunityToolkit.Mvvm.Messaging;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace BorsaTahmin.App;
+
+/// <summary>
+/// Bağımlılık enjeksiyonu kurulumu (ALT-02). Yapılandırma sırası: appsettings.json → user-secrets → ortam değişkenleri.
+/// Ör. ortam değişkeni: Borsa__UserDataDirectory=/tmp/borsa-test
+/// </summary>
+public static class AppHost
+{
+    public static IHost Build()
+    {
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+        {
+            ContentRootPath = AppContext.BaseDirectory,
+        });
+        builder.Configuration.AddUserSecrets(typeof(AppHost).Assembly, optional: true);
+        builder.Configuration.AddEnvironmentVariables();
+
+        var section = builder.Configuration.GetSection(AppOptions.SectionName);
+        builder.Services.Configure<AppOptions>(section);
+
+        // ALT-05: Günlükler ayrıca kullanıcı veri klasöründeki logs/ altına günlük dosyalara yazılır.
+        var options = section.Get<AppOptions>() ?? new AppOptions();
+        builder.Logging.AddProvider(new FileLoggerProvider(Path.Combine(options.ResolveUserDataDirectory(), "logs")));
+
+        // Katman kayıtları. Veri katmanının kaydı (ör. AddBorsaData) da buraya eklenir.
+        builder.Services.AddBorsaML();
+        AddAppServices(builder.Services);
+
+        return builder.Build();
+    }
+
+    /// <summary>Arayüz servisleri ve ViewModel'ler. Tek ana pencere olduğu için ViewModel'ler singleton'dır.</summary>
+    public static IServiceCollection AddAppServices(IServiceCollection services)
+    {
+        services.AddSingleton<IUserSettingsStore, JsonUserSettingsStore>();
+        services.AddSingleton<IMessenger>(WeakReferenceMessenger.Default);
+
+        // Veri katmanı kaydedilmemişse uygulama boş repository ile açılır (TryAdd: gerçek kayıt varsa dokunmaz).
+        services.TryAddSingleton<IMarketDataRepository, EmptyMarketDataRepository>();
+
+        services.AddSingleton<StockListViewModel>();
+        services.AddSingleton<ChartViewModel>();
+        services.AddSingleton<MainWindowViewModel>();
+        return services;
+    }
+}

@@ -1,0 +1,122 @@
+using System.Collections.ObjectModel;
+using BorsaTahmin.App.Messages;
+using BorsaTahmin.App.Services;
+using BorsaTahmin.Core.Abstractions;
+using BorsaTahmin.Core.Options;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Messaging;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace BorsaTahmin.App.ViewModels;
+
+/// <summary>Sol paneldeki hisse listesi (UI-02).</summary>
+public sealed partial class StockListViewModel : ViewModelBase, IRecipient<DataRefreshedMessage>
+{
+    private readonly IMarketDataRepository _repository;
+    private readonly IUserSettingsStore _settings;
+    private readonly AppOptions _options;
+    private readonly ILogger<StockListViewModel> _logger;
+
+    public StockListViewModel(
+        IMessenger messenger,
+        IMarketDataRepository repository,
+        IUserSettingsStore settings,
+        IOptions<AppOptions> options,
+        ILogger<StockListViewModel> logger)
+        : base(messenger)
+    {
+        _repository = repository;
+        _settings = settings;
+        _options = options.Value;
+        _logger = logger;
+    }
+
+    public ObservableCollection<StockItemViewModel> Stocks { get; } = [];
+
+    [ObservableProperty]
+    private StockItemViewModel? _selectedStock;
+
+    partial void OnSelectedStockChanged(StockItemViewModel? value)
+    {
+        if (value is null)
+        {
+            return;
+        }
+
+        var settings = _settings.Load();
+        settings.LastSymbol = value.Symbol;
+        _settings.Save(settings);
+        Messenger.Send(new SelectedStockChangedMessage(value.Symbol));
+    }
+
+    public async Task LoadAsync(CancellationToken ct = default)
+    {
+        Stocks.Clear();
+        foreach (var stock in _options.Stocks)
+        {
+            Stocks.Add(new StockItemViewModel(stock.Symbol, stock.Name, stock.IsIndex));
+        }
+
+        await RefreshQuotesAsync(ct);
+
+        var lastSymbol = _settings.Load().LastSymbol;
+        SelectedStock = Stocks.FirstOrDefault(s => s.Symbol == lastSymbol) ?? Stocks.FirstOrDefault();
+    }
+
+    public async void Receive(DataRefreshedMessage message) => await RefreshQuotesAsync();
+
+    /// <summary>Son kapanış ve günlük değişimi yerel veritabanından okur.</summary>
+    public async Task RefreshQuotesAsync(CancellationToken ct = default)
+    {
+        var from = DateOnly.FromDateTime(DateTime.Today.AddDays(-14));
+        foreach (var item in Stocks)
+        {
+            try
+            {
+                var bars = await _repository.GetPricesAsync(item.Symbol, from, ct);
+                if (bars.Count == 0)
+                {
+                    continue;
+                }
+
+                var last = bars[^1];
+                item.LastClose = last.Close;
+                if (bars.Count >= 2 && bars[^2].Close != 0)
+                {
+                    item.ChangePercent = (double)((last.Close - bars[^2].Close) / bars[^2].Close * 100);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Fiyat özeti okunamadı: {Symbol}", item.Symbol);
+            }
+        }
+    }
+}
+
+/// <summary>Listedeki bir hisse satırı.</summary>
+public sealed partial class StockItemViewModel(string symbol, string name, bool isIndex) : ObservableObject
+{
+    public string Symbol { get; } = symbol;
+
+    public string Name { get; } = name;
+
+    public bool IsIndex { get; } = isIndex;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LastCloseText))]
+    private decimal? _lastClose;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ChangeText), nameof(IsUp), nameof(IsDown))]
+    private double? _changePercent;
+
+    public string LastCloseText => LastClose is { } value ? value.ToString("N2") : "—";
+
+    public string ChangeText => ChangePercent is { } c ? $"{(c >= 0 ? "▲" : "▼")} %{Math.Abs(c):0.0}" : "";
+
+    public bool IsUp => ChangePercent >= 0;
+
+    public bool IsDown => ChangePercent < 0;
+}

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Trainer: modelleri eğiten konsol aracı. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>BorsaTahmin.Trainer</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BorsaTahmin.Core\BorsaTahmin.Core.csproj" />
+    <ProjectReference Include="..\BorsaTahmin.Data\BorsaTahmin.Data.csproj" />
+    <ProjectReference Include="..\BorsaTahmin.ML\BorsaTahmin.ML.csproj" />
+  </ItemGroup>
+
+</Project>

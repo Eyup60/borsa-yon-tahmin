@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Core: ortak modeller ve arayüzler. Hiçbir projeye ve dış pakete bağlı değildir (NFR-09). -->
+  <PropertyGroup>
+    <RootNamespace>BorsaTahmin.Core</RootNamespace>
+  </PropertyGroup>
+
+</Project>

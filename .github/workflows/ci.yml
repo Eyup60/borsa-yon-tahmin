@@ -1,0 +1,32 @@
+name: CI
+
+# Her push ve pull request'te projeyi Linux ve Windows'ta derler, testleri çalıştırır.
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  build-test:
+    name: Derle ve test et (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest ]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Paketleri geri yükle
+        run: dotnet restore
+
+      - name: Derle
+        run: dotnet build --no-restore --configuration Release
+
+      - name: Testleri çalıştır
+        run: dotnet test --no-build --configuration Release

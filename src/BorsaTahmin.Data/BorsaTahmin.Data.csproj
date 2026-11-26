@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Data: veri toplama, SQLite ve zaman hizalama katmanı. Yalnızca Core'a bağlıdır. -->
+  <PropertyGroup>
+    <RootNamespace>BorsaTahmin.Data</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BorsaTahmin.Core\BorsaTahmin.Core.csproj" />
+  </ItemGroup>
+
+</Project>

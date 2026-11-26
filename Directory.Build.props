@@ -1,0 +1,12 @@
+<Project>
+  <!-- Tüm projeler için ortak ayarlar (ALT-01). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Deterministic>true</Deterministic>
+    <NeutralLanguage>tr-TR</NeutralLanguage>
+    <Authors>İleri Programlama Grup 11</Authors>
+  </PropertyGroup>
+</Project>
