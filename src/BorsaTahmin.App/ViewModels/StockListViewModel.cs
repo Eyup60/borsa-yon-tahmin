@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using Avalonia;
 using BorsaTahmin.App.Messages;
 using BorsaTahmin.App.Services;
@@ -107,6 +108,8 @@ public sealed partial class StockListViewModel : ViewModelBase, IRecipient<DataR
 /// <summary>Listedeki bir hisse satırı.</summary>
 public sealed partial class StockItemViewModel(string symbol, string name, bool isIndex) : ObservableObject
 {
+    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
+
     public string Symbol { get; } = symbol;
 
     public string Name { get; } = name;
@@ -129,9 +132,10 @@ public sealed partial class StockItemViewModel(string symbol, string name, bool 
     [ObservableProperty]
     private IList<Point> _sparkline = [];
 
-    public string LastCloseText => LastClose is { } value ? value.ToString("N2") : "—";
+    // Bilgisayarın bölge ayarı ne olursa olsun Türkçe biçim: 1.234,56 ve %1,2
+    public string LastCloseText => LastClose is { } value ? value.ToString("N2", Turkish) : "—";
 
-    public string ChangeText => ChangePercent is { } c ? $"{(c >= 0 ? "▲" : "▼")} %{Math.Abs(c):0.0}" : "";
+    public string ChangeText => ChangePercent is { } c ? string.Format(Turkish, "{0} %{1:0.0}", c >= 0 ? "▲" : "▼", Math.Abs(c)) : "";
 
     public bool IsUp => ChangePercent >= 0;
 
