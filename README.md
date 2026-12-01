@@ -1,72 +1,218 @@
 # Borsa Yön Tahmin Sistemi
 
-**Finansal Haber Duygu Analizi ve Zaman Serisi ile Borsa Yön Tahmin Sistemi** — İleri Programlama dersi, Grup 11.
+**Finansal Haber Duygu Analizi ve Zaman Serisi ile Borsa Yön Tahmin Sistemi**
+İleri Programlama (BM201) dersi, Grup 11 projesi.
 
-BIST'te işlem gören seçili hisseler ve BIST 100 için ertesi işlem gününün yönünü (Yükseliş / Düşüş) tahmin eden C# masaüstü uygulaması (.NET 10, ML.NET, Avalonia UI).
+> ⚠ Bu bir akademik çalışmadır. Uygulamanın tahminleri **yatırım tavsiyesi değildir**.
 
-> ⚠ Akademik bir çalışmadır; tahminler yatırım tavsiyesi değildir.
+![Uygulamanın ana penceresi](assets/ana-pencere.png)
+<sub>Ana pencere. Ekran görüntüsündeki fiyatlar gerçek değil, test için üretilmiş örnek verilerdir.</sub>
+
+---
+
+## Bu proje ne yapıyor?
+
+Borsa İstanbul'da işlem gören beş hisse (**THYAO, ASELS, GARAN, AKBNK, BIMAS**) ve **BIST 100** endeksi için
+**ertesi işlem gününde fiyatın yükselip düşeceğini** tahmin eden bir masaüstü uygulamasıdır.
+
+Yalnızca geçmiş fiyat grafiklerine bakan modeller, piyasayı bir anda etkileyen ekonomik haberleri ve şirket
+açıklamalarını göremez. Bu proje haber başlıklarının olumlu mu olumsuz mu olduğunu da hesaba katar ve şu soruyu
+cevaplamayı amaçlar:
+
+> **Haberlerin duygusunu eklemek, yalnızca fiyata dayanan tahmini iyileştirir mi?**
+
+Bunun için aynı veriyle iki model eğitilip karşılaştırılır:
+- **Model A** yalnızca fiyat verisini kullanır.
+- **Model B** fiyat verisine ek olarak haberlerden çıkarılan günlük duygu skorunu kullanır.
+
+## Nasıl çalışır?
+
+```mermaid
+flowchart LR
+    F["Günlük fiyatlar<br/>(Yahoo Finance)"] --> DB[("Yerel veritabanı<br/>SQLite")]
+    H["Haber başlıkları<br/>(GDELT, KAP, RSS)"] --> DB
+    DB --> D["1. aşama: Duygu modeli<br/>başlık → olumlu / olumsuz / nötr"]
+    D --> S["Günlük duygu skoru"]
+    DB --> G["Teknik göstergeler<br/>(hareketli ortalama, RSI, trend)"]
+    G --> A["Model A<br/>yalnızca fiyat"]
+    G --> B["Model B<br/>fiyat + duygu"]
+    S --> B
+    A --> UI["Masaüstü arayüz"]
+    B --> UI
+```
+
+1. **Veri toplama:** Günlük fiyatlar ve Türkçe haber başlıkları bilgisayardaki yerel veritabanına kaydedilir.
+   Borsa 18:00'de kapandığı için 18:00'den sonra, hafta sonu ya da tatilde yayımlanan bir haber **bir sonraki
+   işlem gününe** sayılır. Böylece model, bir günün tahmininde o günden sonra çıkan haberi "görmüş" olmaz.
+2. **Duygu analizi (1. aşama):** Ekibin elle etiketlediği 600–800 haber başlığıyla eğitilen bir ML.NET modeli,
+   her başlık için olumlu, olumsuz ve nötr olasılıklarını verir. Bir hissenin o günkü haberlerinin
+   (olumlu − olumsuz) ortalaması **günlük duygu skorudur**; −1 ile +1 arasındadır.
+3. **Yön tahmini (2. aşama):** Hareketli ortalama, RSI ve trend gibi göstergeler (Model A) ya da bunlara ek
+   olarak duygu skoru (Model B) kullanılarak ertesi günün yönü tahmin edilir. İki model, uygulamanın
+   **Model Karşılaştırma** sayfasında doğruluk, F1 ve AUC ölçütleriyle karşılaştırılır.
+4. **Arayüz:** Sonuçlar Windows ve macOS'ta çalışan bir masaüstü uygulamasında tek ekranda gösterilir.
+
+## Uygulamada neler var?
+
+| Bölüm | Ne gösterir |
+|---|---|
+| Hisse listesi ve üst şerit | Her hissenin son kapanışı, günlük değişimi ve son 30 günün mini grafiği |
+| Fiyat grafiği | Mum (açılış, yüksek, düşük, kapanış) ve hacim grafiği; 1 ay – 2 yıl aralıkları, yakınlaştırma, fareyle günün değerleri |
+| Haberler | Seçili hissenin haber başlıkları, duygu etiketleri ve günlük duygu skoru |
+| Tahmin kartı | Ertesi gün için yön (▲ / ▼), olasılık ve Model A / B tahminleri |
+| Model Karşılaştırma | İki modelin başarı ölçütleri |
+| Veri Kaynakları | Verileri güncelleme ve her kaynağın son durumu |
+| Yardım asistanı | Sağ alttaki düğme; aşağıda anlatılıyor |
+| Akıllı uyarılar | Büyük fiyat hareketi, tahmin yönünün değişmesi ya da verilerin eskimesi durumunda sağ üstte bildirim |
+| Çevrimdışı çalışma | İnternet yokken uygulama kayıtlı verilerle çalışmaya devam eder ve bunu üst çubukta belirtir |
+
+### Yardım asistanı
+
+<img src="assets/asistan.png" alt="Yardım asistanı" width="360" align="right">
+
+Sağ alttaki düğmeyle açılan asistana Türkçe yazılabilir. Örnekler:
+
+- **Gezinme:** "ASELS'i göster", "grafiği 1 yıla al", "model karşılaştırmayı aç"
+- **Fiyatlar:** "THYAO son kapanış ne?", "GARAN son 3 ayda ne kadar değişti?", "bugün en çok yükselen hangisi?"
+- **Kavramlar:** "hisse senedi nedir?", "RSI nedir?", "duygu skoru nasıl hesaplanıyor?", "KAP nedir?"
+- **Uygulama:** "grafik nasıl okunur?", "veriler nereden geliyor?", "internet yokken çalışır mı?"
+
+Asistan internete bağlanmaz, hesap istemez ve büyük bir dil modeli kullanmaz. Mesajı bilgisayarda çalışan
+küçük bir ML.NET modeli ve birkaç kuralla anlar. Yatırım tavsiyesi vermez, yazışmaları kaydetmez. Bildiği konular
+ve cevapları [`intents.json`](src/BorsaTahmin.ML/Assistant/intents.json) dosyasındadır.
+
+<br clear="right">
+
+## Proje durumu
+
+Proje dört modülden oluşur; her ekip üyesi bir modülden sorumludur. Modüller tamamlandıkça bu tablo güncellenir.
+
+| Modül | Sorumlu | Durum |
+|---|---|---|
+| Sistem altyapısı, ana pencere, grafik, hata yönetimi, yardım asistanı, akıllı uyarılar | Eyüp Sansar | ✅ Tamamlandı |
+| Veri toplama, veritabanı, işlem günü hizalama | Alperen Sezen | ⏳ Eklenecek |
+| Türkçe haberlerde duygu analizi (1. aşama) | Kadir Efe Üçgün | ⏳ Eklenecek |
+| Zaman serisi ve yön tahmini, Model A / B (2. aşama) | Ali Aydın | ⏳ Eklenecek |
+
+Henüz eklenmemiş modüllerin yerinde şimdilik şunlar görünür:
+- Veri modülü gelene kadar grafik ve listeler **"Henüz veri yok"** gösterir.
+- Haber paneli ve tahmin kartı birer yer tutucu kutudur.
+- Modeller eğitilene kadar alt çubukta "Duygu modeli: yok · Yön modeli: yok" yazar.
+
+## Nasıl çalıştırılır?
+
+Uygulama **Windows 10/11 (64 bit)** ve **macOS 12 ve üstünde** çalışır. Üç yol vardır; en kolayı birincisidir.
+
+### 1. Hazır paket (kurulum gerekmez, önerilen)
+
+Hazır paketin içinde .NET de bulunur; bilgisayarda .NET ya da Visual Studio kurulu olması gerekmez.
+
+- **Windows:** `BorsaTahmin-win-x64.zip` dosyasını bir klasöre çıkarın ve `BorsaTahmin.App.exe`'yi çalıştırın.
+  Uygulama dijital olarak imzalı olmadığı için Windows "Bilgisayarınız korundu" uyarısı gösterebilir:
+  **Ek bilgi → Yine de çalıştır**.
+- **macOS:** `BorsaTahmin-osx-arm64.app` uygulamasına ilk açılışta sağ tıklayıp **Aç**'ı seçin.
+
+Paketler kaynak koddan şu komutlarla üretilir (sonuç `artifacts/` klasörüne yazılır):
+
+```powershell
+./scripts/publish.ps1          # Windows'ta: Windows paketi
+```
+
+```bash
+./scripts/publish.sh           # macOS/Linux'ta: macOS ve Windows paketleri
+```
+
+### 2. Visual Studio 2026 ile (Windows)
+
+1. [Visual Studio 2026](https://visualstudio.microsoft.com/) kurulumunda **".NET masaüstü geliştirme"** iş yükünü seçin
+   (.NET 10 SDK bununla gelir).
+2. Bu depoyu indirin ve `BorsaTahmin.sln` dosyasını açın.
+3. Solution Explorer'da **BorsaTahmin.App** projesine sağ tıklayıp **Set as Startup Project**'i seçin.
+4. **F5** ile çalıştırın.
+
+> **Visual Studio 2022 bu projeyi açamaz:** Proje .NET 10 kullanıyor, VS 2022 ise .NET 10'u desteklemiyor.
+> VS 2022 kullanıyorsanız 1. ya da 3. yolu kullanın.
+
+### 3. Komut satırı ile (Windows ve macOS)
+
+[.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)'yı kurun, sonra:
+
+```bash
+git clone https://github.com/Eyup60/borsa-yon-tahmin.git
+cd borsa-yon-tahmin
+dotnet run --project src/BorsaTahmin.App
+```
+
+Testleri çalıştırmak için:
+
+```bash
+dotnet test
+```
+
+JetBrains Rider kullanıyorsanız `BorsaTahmin.sln`'yi açıp **BorsaTahmin.App** yapılandırmasını çalıştırmanız yeterlidir.
+
+## Ayarlar ve dosyaların yeri
+
+| Ne | Nerede |
+|---|---|
+| Takip edilen hisseler, uyarı eşikleri | `src/BorsaTahmin.App/appsettings.json` |
+| Veritabanı, eğitilmiş modeller, günlükler | Windows: `%LOCALAPPDATA%\BorsaTahmin\` · macOS: `~/Library/Application Support/BorsaTahmin/` |
+| Günlük (log) dosyaları | Yukarıdaki klasörde `logs/borsatahmin-yyyyMMdd.log`; 14 günden eskileri silinir |
+
+Veri klasörünü değiştirmek için `Borsa__UserDataDirectory` ortam değişkeni kullanılabilir.
+API anahtarları koda ve depoya yazılmaz; .NET'in "user secrets" özelliğiyle bilgisayarda saklanır:
+
+```bash
+dotnet user-secrets set "<AyarAdı>" "<anahtar>" --project src/BorsaTahmin.App
+```
+
+## Veri, lisans ve gizlilik
+
+- **Fiyatlar:** Yahoo Finance; yalnızca eğitim amacıyla ve bilgisayarda yerel olarak kullanılır.
+- **Haberler:** GDELT (açık veri), KAP ve finans RSS kaynakları. Haberlerin yalnızca **başlığı, tarihi, kaynağı ve bağlantısı** saklanır; haber metni ve sosyal medya verisi kullanılmaz (KVKK).
+- **Makro veriler:** TCMB EVDS (ücretsiz API anahtarıyla).
+- Uygulama kişisel veri toplamaz ve hesap istemez. Ham veriler ve veritabanı dosyası depoya eklenmez.
 
 ## Proje yapısı
 
 ```
 src/
-  BorsaTahmin.Core      Ortak veri modelleri ve arayüzler
-  BorsaTahmin.Data      Veri toplama, SQLite, zaman hizalama
-  BorsaTahmin.ML        Duygu ve yön modelleri, model deposu
-  BorsaTahmin.Trainer   Model eğitim aracı
+  BorsaTahmin.Core      Ortak veri modelleri, arayüzler (interface) ve ayarlar
+  BorsaTahmin.Data      Veri toplama, SQLite veritabanı (EF Core), işlem günü hizalama
+  BorsaTahmin.ML        Duygu ve yön modelleri, model yükleme, asistanın niyet modeli
+  BorsaTahmin.Trainer   Modelleri eğitip kaydeden konsol aracı
   BorsaTahmin.App       Avalonia masaüstü arayüzü (MVVM)
 tests/
-  BorsaTahmin.Tests     xUnit v3 testleri
+  BorsaTahmin.Tests     Birim ve arayüz testleri (xUnit)
 scripts/                Paketleme betikleri
+assets/                 README görselleri
 ```
 
-Paket sürümleri tek yerde tutulur: `Directory.Packages.props`. Bir projeye paket eklerken sürüm yazılmaz.
+Modüller birbirine doğrudan değil, `BorsaTahmin.Core`'daki ortak arayüzler üzerinden bağlanır (bağımlılık
+enjeksiyonu). Bu sayede her ekip üyesi kendi modülünü diğerlerini beklemeden geliştirebilir.
 
-## Kurulum
+## Kullanılan teknolojiler
 
-Gerekenler: **.NET 10 SDK**.
+- **C# / .NET 10**
+- **Avalonia UI 12:** Windows ve macOS'ta çalışan masaüstü arayüzü, MVVM deseni (CommunityToolkit.Mvvm)
+- **ScottPlot 5:** Mum ve hacim grafikleri
+- **ML.NET 5:** Duygu modeli (SdcaMaximumEntropy), yön modelleri (FastTree), trend (ForecastBySsa)
+- **Entity Framework Core + SQLite:** Yerel veritabanı
+- **xUnit:** Testler; GitHub Actions her değişiklikte projeyi Linux ve Windows'ta derleyip test eder
 
-| İşletim sistemi | IDE | Eklenti |
-|---|---|---|
-| macOS | JetBrains Rider | AvaloniaRider |
-| Windows | Visual Studio 2026 (VS 2022 .NET 10'u hedefleyemez) | Avalonia for Visual Studio |
+## Bilinen sınırlamalar
 
-```bash
-git clone https://github.com/Eyup60/borsa-yon-tahmin.git
-cd borsa-yon-tahmin
-dotnet build
-dotnet test
-```
+- Hazır paketler dijital olarak imzalı değildir; ilk açılışta işletim sistemi uyarı verebilir (yukarıda anlatıldı).
+- Visual Studio 2022 desteklenmez (.NET 10 gerekir).
+- ML.NET'in `ForecastBySsa` yöntemi Intel MKL kütüphanesine ihtiyaç duyar. Apple Silicon (M serisi) Mac'lerde çalışmaz; Windows'ta sorunsuz çalışır.
+- Uyarılardaki işlem günü hesabında hafta sonları atlanır, resmî tatiller dikkate alınmaz.
 
-## Çalıştırma
+## Ekip için çalışma kuralları
 
-```bash
-dotnet run --project src/BorsaTahmin.App
-```
-
-Uygulama verileri kullanıcı veri klasöründe tutulur:
-- macOS: `~/Library/Application Support/BorsaTahmin/`
-- Windows: `%LOCALAPPDATA%\BorsaTahmin\`
-
-Günlükler bu klasördeki `logs/borsatahmin-yyyyMMdd.log` dosyalarına yazılır; 14 günden eskileri otomatik silinir. Başka bir klasör kullanmak için: `Borsa__UserDataDirectory=/yol/klasör`.
-
-## Paketleme
-
-```bash
-./scripts/publish.sh                  # macOS/Linux: osx-arm64 (.app) ve win-x64 (.zip)
-```
-
-```powershell
-./scripts/publish.ps1                 # Windows: win-x64 (.zip)
-```
-
-Çıktılar `artifacts/` altına yazılır (git'e girmez). Paketler imzasızdır: macOS'ta ilk açılışta sağ tık → **Aç**, Windows'ta SmartScreen'de **Ek bilgi → Yine de çalıştır**.
-
-## Ekip kuralları
-
-1. Çalışmaya başlamadan önce `git pull`.
-2. `main` dalına doğrudan push yok. Her iş kendi dalında: `git checkout -b ad/is-adi`.
-3. Bitince pull request açın; en az bir arkadaş inceleyip onaylasın.
-4. Core arayüzlerini değiştirmek ekip kararıdır.
-5. Push'tan önce `dotnet build` ve `dotnet test` çalıştırın; GitHub Actions da her push'ta Linux ve Windows'ta derleyip test eder.
-6. Ham veri, `borsa.db` ve API anahtarları repoya girmez (`.gitignore`).
+1. Çalışmaya başlamadan önce `git pull` yapın.
+2. `main` dalına doğrudan gönderim yapılmaz; her iş kendi dalında yürür: `git checkout -b ad/is-adi`.
+3. İş bitince pull request açılır; en az bir ekip arkadaşı inceleyip onaylar.
+4. `BorsaTahmin.Core`'daki ortak arayüzleri değiştirmek ekip kararıdır.
+5. Göndermeden önce `dotnet build` ve `dotnet test` çalıştırın.
+6. Paket sürümleri yalnızca `Directory.Packages.props` dosyasında tutulur; projelere paket eklerken sürüm yazılmaz.
+7. Ham veri, `borsa.db` ve API anahtarları depoya eklenmez (`.gitignore`).
