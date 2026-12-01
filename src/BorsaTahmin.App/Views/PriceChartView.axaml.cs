@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Input;
 using BorsaTahmin.App.ViewModels;
@@ -16,6 +17,8 @@ public partial class PriceChartView : UserControl
     private const double MinOaDate = -657435.0;
     private const double MaxOaDate = 2958465.99999999;
 
+    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
+
     private ChartViewModel? _viewModel;
     private ScottPlot.Plottables.VerticalLine? _hoverLine;
 
@@ -25,6 +28,28 @@ public partial class PriceChartView : UserControl
         DataContextChanged += (_, _) => Attach(DataContext as ChartViewModel);
         PricePlot.PointerMoved += OnPricePlotPointerMoved;
         PricePlot.PointerExited += (_, _) => HideHover();
+        ConfigurePlots();
+    }
+
+    /// <summary>Eksen ve renk ayarları bir kez yapılır; Redraw yalnızca veriyi değiştirir.</summary>
+    private void ConfigurePlots()
+    {
+        var price = PricePlot.Plot;
+        ChartTheme.Apply(price, PricePadding);
+        // Fiyat ekseni sağda; tarih etiketleri yalnızca alttaki hacim grafiğinde gösterilir.
+        price.Grid.YAxis = price.Axes.Right;
+        price.Axes.Left.IsVisible = false;
+        price.Axes.Bottom.IsVisible = false;
+
+        var volume = VolumePlot.Plot;
+        volume.Axes.DateTimeTicksBottom().TickGenerator = new ScottPlot.TickGenerators.DateTimeAutomatic
+        {
+            LabelFormatter = date => date.ToString("d MMM", Turkish),
+            MaxTickCount = 8,
+        };
+        ChartTheme.Apply(volume, VolumePadding);
+        volume.Axes.Left.IsVisible = false;
+        volume.HideGrid();
     }
 
     private void Attach(ChartViewModel? viewModel)
@@ -98,27 +123,74 @@ public partial class PriceChartView : UserControl
 
         if (bars.Count > 0)
         {
-            var candles = bars
+            var candles = PricePlot.Plot.Add.Candlestick(bars
                 .Select(b => new ScottPlot.OHLC(
                     (double)b.Open, (double)b.High, (double)b.Low, (double)b.Close,
                     b.Date.ToDateTime(TimeOnly.MinValue), TimeSpan.FromDays(1)))
-                .ToList();
-            PricePlot.Plot.Add.Candlestick(candles);
-            PricePlot.Plot.Axes.DateTimeTicksBottom();
+                .ToList());
+            candles.RisingColor = ChartTheme.Rising;
+            candles.FallingColor = ChartTheme.Falling;
+
+            candles.Axes.YAxis = PricePlot.Plot.Axes.Right;
             PricePlot.Plot.Axes.AutoScale();
 
             // Farenin üzerinde olduğu günü gösteren dikey çizgi; başta gizli.
-            _hoverLine = PricePlot.Plot.Add.VerticalLine(0);
+            _hoverLine = PricePlot.Plot.Add.VerticalLine(0, 1, ChartTheme.HoverLine, ScottPlot.LinePattern.Dashed);
             _hoverLine.IsVisible = false;
 
             var positions = bars.Select(b => b.Date.ToDateTime(TimeOnly.MinValue).ToOADate()).ToArray();
             var volumes = bars.Select(b => (double)b.Volume).ToArray();
-            VolumePlot.Plot.Add.Bars(positions, volumes);
-            VolumePlot.Plot.Axes.DateTimeTicksBottom();
-            VolumePlot.Plot.Axes.AutoScale();
+            var volumeBars = VolumePlot.Plot.Add.Bars(positions, volumes);
+            volumeBars.Color = ChartTheme.Volume;
+            foreach (var bar in volumeBars.Bars)
+            {
+                bar.LineWidth = 0;
+            }
+
+            VolumePlot.Plot.Axes.SetLimitsY(0, volumes.Max() * 1.1);
+
+            // İki grafik aynı tarih aralığını gösterir; böylece hacim çubukları mumların tam altına düşer.
+            var xMin = positions[0] - 1;
+            var xMax = positions[^1] + 1;
+            PricePlot.Plot.Axes.SetLimitsX(xMin, xMax);
+            VolumePlot.Plot.Axes.SetLimitsX(xMin, xMax);
         }
 
         PricePlot.Refresh();
         VolumePlot.Refresh();
+    }
+
+    // Sol/sağ boşluklar iki grafikte aynı olmalı ki tarihler hizalansın.
+    private static readonly ScottPlot.PixelPadding PricePadding = new(8, 64, 6, 8);
+    private static readonly ScottPlot.PixelPadding VolumePadding = new(8, 64, 26, 4);
+
+    /// <summary>Grafik renkleri; App.axaml'daki koyu temayla aynı.</summary>
+    private static class ChartTheme
+    {
+        public static readonly ScottPlot.Color Card = ScottPlot.Color.FromHex("#1E1F24");
+        public static readonly ScottPlot.Color Grid = ScottPlot.Color.FromHex("#2A2C33");
+        public static readonly ScottPlot.Color Label = ScottPlot.Color.FromHex("#8B8F9A");
+        public static readonly ScottPlot.Color Rising = ScottPlot.Color.FromHex("#9EEADF");
+        public static readonly ScottPlot.Color Falling = ScottPlot.Color.FromHex("#B9A3F7");
+        public static readonly ScottPlot.Color Volume = ScottPlot.Color.FromHex("#3A3C44");
+        public static readonly ScottPlot.Color HoverLine = ScottPlot.Color.FromHex("#6B6F7A");
+
+        public static void Apply(ScottPlot.Plot plot, ScottPlot.PixelPadding padding)
+        {
+            plot.FigureBackground.Color = Card;
+            plot.DataBackground.Color = Card;
+            plot.Axes.Color(Label);
+            plot.Axes.FrameWidth(0);
+            foreach (var axis in new ScottPlot.IAxis[] { plot.Axes.Left, plot.Axes.Right, plot.Axes.Top, plot.Axes.Bottom })
+            {
+                axis.MajorTickStyle.Length = 0;
+                axis.MinorTickStyle.Length = 0;
+            }
+
+            plot.Grid.XAxisStyle.IsVisible = false;
+            plot.Grid.YAxisStyle.MajorLineStyle.Color = Grid;
+            plot.Grid.YAxisStyle.MajorLineStyle.Pattern = ScottPlot.LinePattern.Dashed;
+            plot.Layout.Fixed(padding);
+        }
     }
 }

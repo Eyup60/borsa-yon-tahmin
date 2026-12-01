@@ -44,7 +44,7 @@ public sealed class MainWindowRenderTests
         await viewModel.InitializeAsync();
         Dispatcher.UIThread.RunJobs();
 
-        Assert.False(viewModel.HasStartupError);
+        Assert.False(viewModel.Errors.HasMessage);
         Assert.False(viewModel.Chart.HasData);
         Assert.Equal(4, viewModel.StockList.Stocks.Count);
     }

@@ -2,88 +2,196 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:BorsaTahmin.App.ViewModels"
         xmlns:views="using:BorsaTahmin.App.Views"
+        xmlns:controls="using:BorsaTahmin.App.Controls"
         x:Class="BorsaTahmin.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="Borsa Yön Tahmin"
-        Width="1280" Height="800" MinWidth="1000" MinHeight="640"
-        Background="#F5F7FA">
+        Width="1360" Height="860" MinWidth="1100" MinHeight="700"
+        Background="{StaticResource BgBrush}">
 
-    <DockPanel>
+    <Grid ColumnDefinitions="250,*">
 
-        <!-- Üst çubuk -->
-        <Border DockPanel.Dock="Top" Background="#13294B" Padding="16,10">
-            <TextBlock Text="Borsa Yön Tahmin" Foreground="White" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" />
+        <!-- ===================== Sol menü: sayfalar ve hisse listesi (UI-02) ===================== -->
+        <Border Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,0,1,0">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" FontSize="21" FontWeight="Bold" Margin="26,26,20,10">
+                    <Run Text="Borsa Yön" Foreground="{StaticResource MintBrush}" />
+                    <Run Text="Tahmin" Foreground="{StaticResource LimeBrush}" />
+                </TextBlock>
+
+                <TextBlock DockPanel.Dock="Top" Classes="section" Text="MENÜ" />
+                <ListBox DockPanel.Dock="Top" Classes="nav" SelectionMode="Single,AlwaysSelected"
+                         SelectedIndex="{Binding SelectedPageIndex}">
+                    <!-- Simgeler parçalı çizilir; seçilince her biri bir kez oynar (App.axaml → "Menü simgeleri") -->
+                    <ListBoxItem>
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <!-- Dört kare: döner -->
+                            <Canvas Classes="navicon spin">
+                                <Canvas.RenderTransform>
+                                    <RotateTransform />
+                                </Canvas.RenderTransform>
+                                <Rectangle Canvas.Left="0" Canvas.Top="0" Width="7" Height="7" RadiusX="1.5" RadiusY="1.5" />
+                                <Rectangle Canvas.Left="9" Canvas.Top="0" Width="7" Height="7" RadiusX="1.5" RadiusY="1.5" />
+                                <Rectangle Canvas.Left="0" Canvas.Top="9" Width="7" Height="7" RadiusX="1.5" RadiusY="1.5" />
+                                <Rectangle Canvas.Left="9" Canvas.Top="9" Width="7" Height="7" RadiusX="1.5" RadiusY="1.5" />
+                            </Canvas>
+                            <TextBlock Text="Genel Bakış" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ListBoxItem>
+                    <ListBoxItem>
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <!-- Üç çubuk: sırayla inip kalkar -->
+                            <Canvas Classes="navicon">
+                                <Rectangle Classes="bar1" Canvas.Left="0.5" Canvas.Top="9" Width="4" Height="7" RadiusX="1" RadiusY="1" RenderTransformOrigin="50%,100%">
+                                    <Rectangle.RenderTransform><ScaleTransform /></Rectangle.RenderTransform>
+                                </Rectangle>
+                                <Rectangle Classes="bar2" Canvas.Left="6" Canvas.Top="1" Width="4" Height="15" RadiusX="1" RadiusY="1" RenderTransformOrigin="50%,100%">
+                                    <Rectangle.RenderTransform><ScaleTransform /></Rectangle.RenderTransform>
+                                </Rectangle>
+                                <Rectangle Classes="bar3" Canvas.Left="11.5" Canvas.Top="6" Width="4" Height="10" RadiusX="1" RadiusY="1" RenderTransformOrigin="50%,100%">
+                                    <Rectangle.RenderTransform><ScaleTransform /></Rectangle.RenderTransform>
+                                </Rectangle>
+                            </Canvas>
+                            <TextBlock Text="Model Karşılaştırma" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ListBoxItem>
+                    <ListBoxItem>
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <!-- Üç çizgi: sırayla sağa çıkıp soldan geri gelir -->
+                            <Canvas Classes="navicon">
+                                <Rectangle Classes="flow1" Canvas.Left="0" Canvas.Top="1" Width="16" Height="3.5" RadiusX="1" RadiusY="1">
+                                    <Rectangle.RenderTransform><TranslateTransform /></Rectangle.RenderTransform>
+                                </Rectangle>
+                                <Rectangle Classes="flow2" Canvas.Left="0" Canvas.Top="6.25" Width="16" Height="3.5" RadiusX="1" RadiusY="1">
+                                    <Rectangle.RenderTransform><TranslateTransform /></Rectangle.RenderTransform>
+                                </Rectangle>
+                                <Rectangle Classes="flow3" Canvas.Left="0" Canvas.Top="11.5" Width="16" Height="3.5" RadiusX="1" RadiusY="1">
+                                    <Rectangle.RenderTransform><TranslateTransform /></Rectangle.RenderTransform>
+                                </Rectangle>
+                            </Canvas>
+                            <TextBlock Text="Veri Kaynakları" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ListBoxItem>
+                </ListBox>
+
+                <TextBlock DockPanel.Dock="Top" Classes="section" Text="HİSSELER" />
+                <ListBox Classes="stocks" ItemsSource="{Binding StockList.Stocks}" SelectedItem="{Binding StockList.SelectedStock}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:StockItemViewModel">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Symbol}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding Name}" Classes="muted" FontSize="11" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" HorizontalAlignment="Right">
+                                    <TextBlock Text="{Binding LastCloseText}" HorizontalAlignment="Right" />
+                                    <TextBlock Text="{Binding ChangeText}" FontSize="11" HorizontalAlignment="Right"
+                                               Classes.up="{Binding IsUp}" Classes.down="{Binding IsDown}" />
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
         </Border>
 
-        <!-- Alt çubuk: sorumluluk reddi ve durum (UI-09) -->
-        <Border DockPanel.Dock="Bottom" Background="#FDF2F2" BorderBrush="#F3C7C7" BorderThickness="0,1,0,0" Padding="16,6">
-            <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="{Binding Disclaimer}" Foreground="#7F1D1D" FontSize="12" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="{Binding StatusText}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+        <!-- ===================== Ana alan ===================== -->
+        <Grid Grid.Column="1">
+        <DockPanel>
+
+            <!-- Alt bilgi: sorumluluk reddi, bağlantı ve model durumu (UI-09) -->
+            <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="28,0,28,14">
+                <TextBlock Text="{Binding Disclaimer}" Foreground="#E8A3A3" FontSize="12" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Ellipse Width="7" Height="7" Classes.online="{Binding !Errors.IsOffline}" Classes.offline="{Binding Errors.IsOffline}" />
+                    <TextBlock Text="{Binding StatusText}" Classes="muted" FontSize="12" />
+                </StackPanel>
             </Grid>
-        </Border>
 
-        <!-- Başlangıç hatası (UI-10) -->
-        <Border DockPanel.Dock="Top" Background="#FEF3C7" Padding="16,6" IsVisible="{Binding HasStartupError}">
-            <TextBlock Text="{Binding StartupError}" Foreground="#92400E" />
-        </Border>
+            <!-- Başlık ve çevrimdışı uyarısı (UC-7) -->
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="28,24,28,16">
+                <TextBlock Text="{Binding PageTitle}" Classes="page-title" VerticalAlignment="Center" />
+                <Border Grid.Column="1" Classes="offline" VerticalAlignment="Center" IsVisible="{Binding Errors.IsOffline}">
+                    <TextBlock Text="{Binding OfflineWarning}" />
+                </Border>
+            </Grid>
 
-        <TabControl Margin="10,6,10,10">
+            <!-- Hata şeridi (ALT-04, UI-10): uygulama kapanmaz, ayrıntı günlüğe yazılır -->
+            <Border DockPanel.Dock="Top" Classes="error-strip" Margin="28,0,28,14" IsVisible="{Binding Errors.HasMessage}">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="{Binding Errors.Message}" Foreground="{StaticResource WarnBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <Button Grid.Column="1" Content="Kapat" Command="{Binding Errors.DismissCommand}" Padding="10,3" Margin="12,0,0,0" />
+                </Grid>
+            </Border>
 
-            <!-- ===================== Genel Bakış ===================== -->
-            <TabItem Header="Genel Bakış">
-                <Grid ColumnDefinitions="230,*,300" Margin="0,8,0,0">
+            <Carousel SelectedIndex="{Binding SelectedPageIndex}" Margin="28,0,28,14">
 
-                    <!-- Sol: hisse paneli (UI-02) -->
-                    <Border Classes="panel" Margin="0,0,10,0">
-                        <DockPanel>
-                            <TextBlock DockPanel.Dock="Top" Text="Hisseler" Classes="h" />
-                            <ListBox ItemsSource="{Binding StockList.Stocks}" SelectedItem="{Binding StockList.SelectedStock}" Background="Transparent">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:StockItemViewModel">
-                                        <Grid ColumnDefinitions="*,Auto">
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding Symbol}" FontWeight="SemiBold" />
-                                                <TextBlock Text="{Binding Name}" Classes="muted" FontSize="11" />
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="1" HorizontalAlignment="Right">
-                                                <TextBlock Text="{Binding LastCloseText}" HorizontalAlignment="Right" />
-                                                <TextBlock Text="{Binding ChangeText}" FontSize="11" HorizontalAlignment="Right"
-                                                           Classes.up="{Binding IsUp}" Classes.down="{Binding IsDown}" />
-                                            </StackPanel>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                        </DockPanel>
+                <!-- Genel Bakış -->
+                <Grid RowDefinitions="Auto,*,250">
+
+                    <!-- Üst şerit: hisseler, son kapanış, değişim ve son 30 günün mini grafiği -->
+                    <Border Classes="card" Padding="6">
+                        <ListBox Classes="ticker" ItemsSource="{Binding StockList.Stocks}" SelectedItem="{Binding StockList.SelectedStock}">
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Rows="1" />
+                                </ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:StockItemViewModel">
+                                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="4">
+                                        <TextBlock Text="{Binding Symbol}" FontWeight="Bold" FontSize="13" />
+                                        <TextBlock Grid.Column="1" Text="{Binding ChangeText}" FontSize="11" HorizontalAlignment="Right"
+                                                   Classes.up="{Binding IsUp}" Classes.down="{Binding IsDown}" />
+                                        <TextBlock Grid.Row="1" Text="{Binding LastCloseText}" FontSize="14" VerticalAlignment="Center" />
+                                        <Polyline Grid.Row="1" Grid.Column="1" Points="{Binding Sparkline}" Width="62" Height="20"
+                                                  Stretch="Fill" StrokeThickness="1.5" StrokeJoin="Round"
+                                                  Classes.up="{Binding IsUp}" Classes.down="{Binding IsDown}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
                     </Border>
 
-                    <!-- Orta: grafik (UI-03) ve haber paneli alanı -->
-                    <Grid Grid.Column="1" RowDefinitions="3*,2*">
-                        <views:PriceChartView DataContext="{Binding Chart}" Margin="0,0,0,10" />
-                        <Border Grid.Row="1" Classes="placeholder">
-                            <TextBlock Text="Haberler paneli (UI-04, UI-05)" />
+                    <!-- Mum + hacim grafiği (UI-03) -->
+                    <views:PriceChartView Grid.Row="1" DataContext="{Binding Chart}" Margin="0,16,0,16" />
+
+                    <Grid Grid.Row="2" ColumnDefinitions="*,340">
+                        <Border Classes="placeholder" Margin="0,0,16,0">
+                            <TextBlock Text="Haberler ve günlük duygu skoru&#10;(UI-04, UI-05 · Kadir Efe)" />
+                        </Border>
+                        <Border Grid.Column="1" Classes="placeholder">
+                            <TextBlock Text="Tahmin kartı ve Model A / B&#10;(UI-06 · Ali)" />
                         </Border>
                     </Grid>
-
-                    <!-- Sağ: tahmin paneli alanı -->
-                    <Border Grid.Column="2" Classes="placeholder" Margin="10,0,0,0">
-                        <TextBlock Text="Tahmin kartı ve Model A/B (UI-06)" />
-                    </Border>
                 </Grid>
-            </TabItem>
 
-            <TabItem Header="Model Karşılaştırma">
-                <Border Classes="placeholder" Margin="0,8,0,0">
-                    <TextBlock Text="Model A / Model B karşılaştırması (UI-07)" />
+                <!-- Model Karşılaştırma -->
+                <Border Classes="placeholder">
+                    <TextBlock Text="Model A / Model B karşılaştırması&#10;(UI-07 · Ali)" />
                 </Border>
-            </TabItem>
 
-            <TabItem Header="Veri Kaynakları">
-                <Border Classes="placeholder" Margin="0,8,0,0">
-                    <TextBlock Text="Veri kaynakları ve güncelleme (UI-01, UI-08)" />
+                <!-- Veri Kaynakları -->
+                <Border Classes="placeholder">
+                    <TextBlock Text="Verileri güncelleme ve veri kaynakları&#10;(UI-01, UI-08 · Alperen)" />
                 </Border>
-            </TabItem>
-        </TabControl>
-    </DockPanel>
+            </Carousel>
+        </DockPanel>
+
+        <!-- Yardım asistanı: sağ altta düğme ve açılan sohbet paneli -->
+        <StackPanel HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,28,44" Spacing="12">
+            <Panel IsVisible="{Binding Assistant.IsOpen}">
+                <views:AssistantView DataContext="{Binding Assistant}" />
+            </Panel>
+            <Panel HorizontalAlignment="Right">
+                <!-- Düğmenin çevresinden süzülen mavi parçacıklar; panel açıkken yenileri çıkmaz. Negatif kenar boşluğu
+                     çizim alanını düğmenin çevresine genişletir, düzeni etkilemez; tıklamaları engellemez. -->
+                <controls:ParticleEmitter Margin="-90" IsEmitting="{Binding !Assistant.IsOpen}" />
+                <Button Classes="fab" Command="{Binding Assistant.ToggleCommand}" ToolTip.Tip="Asistan">
+                    <PathIcon Data="{StaticResource IconChat}" Width="22" Height="22" />
+                </Button>
+            </Panel>
+        </StackPanel>
+        </Grid>
+    </Grid>
 </Window>

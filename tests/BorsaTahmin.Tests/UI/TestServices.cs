@@ -3,6 +3,7 @@ using BorsaTahmin.App.ViewModels;
 using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Entities;
 using BorsaTahmin.Core.Options;
+using BorsaTahmin.ML.Assistant;
 using BorsaTahmin.ML.Infrastructure;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -18,15 +19,35 @@ namespace BorsaTahmin.Tests.UI;
 /// </summary>
 internal static class TestServices
 {
+    private static readonly Lazy<IntentParser> SharedParser = new(() => new IntentParser(
+        new MLContext(seed: 42), Options.Create(CreateParserOptions()), NullLogger<IntentParser>.Instance));
+
+    /// <summary>Asistanın niyet modeli; eğitim bir kez yapılır, testler paylaşır.</summary>
+    public static IntentParser Parser => SharedParser.Value;
+
     public static AppOptions CreateOptions() => new()
     {
         UserDataDirectory = Path.Combine(Path.GetTempPath(), "borsa-tests-" + Guid.NewGuid().ToString("N")),
         Stocks =
         [
-            new StockOption { Symbol = "THYAO", Name = "Türk Hava Yolları" },
-            new StockOption { Symbol = "ASELS", Name = "Aselsan" },
-            new StockOption { Symbol = "GARAN", Name = "Garanti BBVA" },
-            new StockOption { Symbol = "XU100", Name = "BIST 100", IsIndex = true },
+            new StockOption { Symbol = "THYAO", Name = "Türk Hava Yolları", Aliases = ["THY", "Türk Hava"] },
+            new StockOption { Symbol = "ASELS", Name = "Aselsan", Aliases = ["Aselsan"] },
+            new StockOption { Symbol = "GARAN", Name = "Garanti BBVA", Aliases = ["Garanti"] },
+            new StockOption { Symbol = "XU100", Name = "BIST 100", IsIndex = true, Aliases = ["BIST", "endeks"] },
+        ],
+    };
+
+    /// <summary>Asistan testleri için uygulamadaki (appsettings.json) 6 hisse ve diğer adları.</summary>
+    public static AppOptions CreateParserOptions() => new()
+    {
+        Stocks =
+        [
+            new StockOption { Symbol = "THYAO", Name = "Türk Hava Yolları", Aliases = ["THY", "Türk Hava Yolları", "Türk Hava"] },
+            new StockOption { Symbol = "ASELS", Name = "Aselsan", Aliases = ["Aselsan"] },
+            new StockOption { Symbol = "GARAN", Name = "Garanti BBVA", Aliases = ["Garanti"] },
+            new StockOption { Symbol = "AKBNK", Name = "Akbank", Aliases = ["Akbank"] },
+            new StockOption { Symbol = "BIMAS", Name = "BİM Birleşik Mağazalar", Aliases = ["BİM"] },
+            new StockOption { Symbol = "XU100", Name = "BIST 100", IsIndex = true, Aliases = ["BIST", "Borsa İstanbul", "endeks"] },
         ],
     };
 
@@ -81,7 +102,16 @@ internal static class TestServices
         return settings;
     }
 
-    public static MainWindowViewModel CreateMainWindowViewModel(IMarketDataRepository repository, AppOptions options)
+    /// <summary>Ağ durumu sahtesi; <paramref name="available"/> false ise bilgisayar çevrimdışı gibi davranır.</summary>
+    public static INetworkStatus CreateNetwork(bool available = true)
+    {
+        var network = Substitute.For<INetworkStatus>();
+        network.IsAvailable.Returns(available);
+        return network;
+    }
+
+    public static MainWindowViewModel CreateMainWindowViewModel(
+        IMarketDataRepository repository, AppOptions options, INetworkStatus? network = null)
     {
         var messenger = new WeakReferenceMessenger();
         var wrapped = Options.Create(options);
@@ -90,6 +120,14 @@ internal static class TestServices
         var chart = new ChartViewModel(messenger, repository, NullLogger<ChartViewModel>.Instance);
         var models = new ModelStore(new MLContext(seed: 42), wrapped, NullLogger<ModelStore>.Instance);
 
-        return new MainWindowViewModel(stockList, chart, models, NullLogger<MainWindowViewModel>.Instance);
+        var errors = new ErrorHandler(network ?? CreateNetwork(), NullLogger<ErrorHandler>.Instance);
+
+        var assistant = new AssistantViewModel(
+            Parser, stockList, chart, new FakeDirectionPredictor(),
+            repository, models, NullLogger<AssistantViewModel>.Instance);
+
+        var alerts = new AlertMonitor(wrapped, new FakeDirectionPredictor(), NullLogger<AlertMonitor>.Instance);
+
+        return new MainWindowViewModel(stockList, chart, assistant, alerts, models, errors);
     }
 }

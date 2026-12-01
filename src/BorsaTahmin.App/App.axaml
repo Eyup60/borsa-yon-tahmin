@@ -1,49 +1,399 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="BorsaTahmin.App.App"
-             RequestedThemeVariant="Light">
+             RequestedThemeVariant="Dark">
+
+    <!-- Koyu tema. Renkler tek yerde: diğer paneller de bu fırçaları ve sınıfları (card, placeholder, up, down, muted) kullanır.
+         Grafik renkleri ScottPlot'a ayrıca verilir: Views/PriceChartView.axaml.cs içindeki ChartTheme sınıfı. -->
+    <Application.Resources>
+        <!-- Fluent temasının vurgu rengi (odak çerçevesi, ilerleme çubuğu): nane yeşili -->
+        <Color x:Key="SystemAccentColor">#9EEADF</Color>
+        <Color x:Key="SystemAccentColorLight1">#B8F3EA</Color>
+        <Color x:Key="SystemAccentColorDark1">#7FD8CB</Color>
+
+        <SolidColorBrush x:Key="BgBrush" Color="#141519" />
+        <SolidColorBrush x:Key="SidebarBrush" Color="#1A1B20" />
+        <SolidColorBrush x:Key="CardBrush" Color="#1E1F24" />
+        <SolidColorBrush x:Key="CardBorderBrush" Color="#2A2B31" />
+        <SolidColorBrush x:Key="ItemHoverBrush" Color="#24252B" />
+        <SolidColorBrush x:Key="ItemSelectedBrush" Color="#2C2E35" />
+        <SolidColorBrush x:Key="TextBrush" Color="#F3F4F6" />
+        <SolidColorBrush x:Key="MutedBrush" Color="#8B8F9A" />
+        <SolidColorBrush x:Key="FaintBrush" Color="#5C606B" />
+        <SolidColorBrush x:Key="MintBrush" Color="#9EEADF" />
+        <SolidColorBrush x:Key="LimeBrush" Color="#D9F99D" />
+        <SolidColorBrush x:Key="UpBrush" Color="#34D399" />
+        <SolidColorBrush x:Key="DownBrush" Color="#F87171" />
+        <SolidColorBrush x:Key="WarnBrush" Color="#FCD34D" />
+
+        <StreamGeometry x:Key="IconChat">M5,3 H19 A3,3 0 0 1 22,6 V14 A3,3 0 0 1 19,17 H10 L5,21 V17 A3,3 0 0 1 2,14 V6 A3,3 0 0 1 5,3 Z</StreamGeometry>
+    </Application.Resources>
 
     <Application.Styles>
         <FluentTheme />
 
-        <!-- Yön ve değişim renkleri. Renkle birlikte ▲/▼ simgesi de gösterilir. -->
+        <!-- Metin -->
         <Style Selector="TextBlock.up">
-            <Setter Property="Foreground" Value="#15803D" />
+            <Setter Property="Foreground" Value="{StaticResource UpBrush}" />
         </Style>
         <Style Selector="TextBlock.down">
-            <Setter Property="Foreground" Value="#B91C1C" />
+            <Setter Property="Foreground" Value="{StaticResource DownBrush}" />
         </Style>
         <Style Selector="TextBlock.muted">
-            <Setter Property="Foreground" Value="#6B7280" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
         </Style>
-        <Style Selector="TextBlock.h">
-            <Setter Property="FontSize" Value="15" />
+        <Style Selector="TextBlock.section">
+            <Setter Property="Foreground" Value="{StaticResource FaintBrush}" />
+            <Setter Property="FontSize" Value="11" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="#13294B" />
-            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="LetterSpacing" Value="0.6" />
+            <Setter Property="Margin" Value="26,18,0,8" />
+        </Style>
+        <Style Selector="TextBlock.page-title">
+            <Setter Property="FontSize" Value="26" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.card-title">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
         </Style>
 
-        <!-- Panel kutuları -->
-        <Style Selector="Border.panel">
-            <Setter Property="Background" Value="White" />
-            <Setter Property="BorderBrush" Value="#D5DCE5" />
+        <!-- Kartlar -->
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{StaticResource CardBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="Padding" Value="10" />
+            <Setter Property="CornerRadius" Value="14" />
         </Style>
 
         <!-- Henüz yazılmamış paneller için yer tutucu -->
         <Style Selector="Border.placeholder">
-            <Setter Property="Background" Value="#FAFBFC" />
-            <Setter Property="BorderBrush" Value="#D5DCE5" />
+            <Setter Property="Background" Value="{StaticResource CardBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="Padding" Value="10" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="Padding" Value="16" />
         </Style>
         <Style Selector="Border.placeholder > TextBlock">
-            <Setter Property="Foreground" Value="#9AA3AF" />
+            <Setter Property="Foreground" Value="{StaticResource FaintBrush}" />
             <Setter Property="HorizontalAlignment" Value="Center" />
             <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextAlignment" Value="Center" />
+        </Style>
+
+        <!-- Uyarılar -->
+        <Style Selector="Border.offline">
+            <Setter Property="Background" Value="#3A2F14" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,6" />
+        </Style>
+        <Style Selector="Border.offline > TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource WarnBrush}" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+        <Style Selector="Border.error-strip">
+            <Setter Property="Background" Value="#2B2312" />
+            <Setter Property="BorderBrush" Value="#5A4515" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="14,8" />
+        </Style>
+        <Style Selector="Ellipse.online">
+            <Setter Property="Fill" Value="{StaticResource UpBrush}" />
+        </Style>
+        <Style Selector="Ellipse.offline">
+            <Setter Property="Fill" Value="{StaticResource WarnBrush}" />
+        </Style>
+
+        <!-- Mini fiyat grafikleri -->
+        <Style Selector="Polyline.up">
+            <Setter Property="Stroke" Value="{StaticResource UpBrush}" />
+        </Style>
+        <Style Selector="Polyline.down">
+            <Setter Property="Stroke" Value="{StaticResource DownBrush}" />
+        </Style>
+
+        <!-- Listeler: menü, hisseler, üst şerit -->
+        <Style Selector="ListBox.nav, ListBox.stocks, ListBox.ticker, ListBox.ranges">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="ListBox.nav ListBoxItem, ListBox.stocks ListBoxItem, ListBox.ticker ListBoxItem">
+            <Setter Property="CornerRadius" Value="10" />
+        </Style>
+        <Style Selector="ListBox.nav ListBoxItem">
+            <Setter Property="Padding" Value="14,10" />
+            <Setter Property="Margin" Value="14,2" />
+        </Style>
+        <Style Selector="ListBox.stocks ListBoxItem">
+            <Setter Property="Padding" Value="14,8" />
+            <Setter Property="Margin" Value="14,1" />
+        </Style>
+        <Style Selector="ListBox.ticker ListBoxItem">
+            <Setter Property="Padding" Value="14,10" />
+            <Setter Property="Margin" Value="3,0" />
+        </Style>
+        <Style Selector="ListBox.nav ListBoxItem /template/ ContentPresenter#PART_ContentPresenter, ListBox.stocks ListBoxItem /template/ ContentPresenter#PART_ContentPresenter, ListBox.ticker ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
+        <Style Selector="ListBox.nav ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+        </Style>
+        <Style Selector="ListBox.nav ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox.stocks ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox.ticker ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource ItemHoverBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
+        <Style Selector="ListBox.nav ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.stocks ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.ticker ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource ItemSelectedBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
+        <!-- Menü simgeleri: parçalı çizim. Renk duruma göre değişir; seçilince her simge bir kez oynar ve yerine döner. -->
+        <Style Selector="ListBox.nav Canvas.navicon">
+            <Setter Property="Width" Value="16" />
+            <Setter Property="Height" Value="16" />
+            <Setter Property="ClipToBounds" Value="True" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="ListBox.nav Canvas.navicon > Rectangle">
+            <Setter Property="Fill" Value="{StaticResource MutedBrush}" />
+        </Style>
+        <Style Selector="ListBox.nav ListBoxItem:pointerover Canvas.navicon > Rectangle">
+            <Setter Property="Fill" Value="{StaticResource TextBrush}" />
+        </Style>
+        <Style Selector="ListBox.nav ListBoxItem:selected Canvas.navicon > Rectangle">
+            <Setter Property="Fill" Value="{StaticResource MintBrush}" />
+        </Style>
+
+        <!-- Genel Bakış: dört kare yarım tur döner -->
+        <Style Selector="ListBox.nav ListBoxItem:selected Canvas.spin">
+            <Style.Animations>
+                <Animation Duration="0:0:0.7" Easing="CubicEaseInOut">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="RotateTransform.Angle" Value="0" />
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="RotateTransform.Angle" Value="180" />
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+
+        <!-- Model Karşılaştırma: çubuklar sırayla aşağı inip yukarı kalkar (dalga) -->
+        <Style Selector="ListBox.nav ListBoxItem:selected Rectangle.bar1">
+            <Style.Animations>
+                <Animation Duration="0:0:0.8" Delay="0:0:0" Easing="SineEaseInOut">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="ScaleTransform.ScaleY" Value="1" />
+                    </KeyFrame>
+                    <KeyFrame Cue="40%">
+                        <Setter Property="ScaleTransform.ScaleY" Value="0.3" />
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="ScaleTransform.ScaleY" Value="1" />
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+        <Style Selector="ListBox.nav ListBoxItem:selected Rectangle.bar2">
+            <Style.Animations>
+                <Animation Duration="0:0:0.8" Delay="0:0:0.1" Easing="SineEaseInOut">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="ScaleTransform.ScaleY" Value="1" />
+                    </KeyFrame>
+                    <KeyFrame Cue="40%">
+                        <Setter Property="ScaleTransform.ScaleY" Value="0.3" />
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="ScaleTransform.ScaleY" Value="1" />
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+        <Style Selector="ListBox.nav ListBoxItem:selected Rectangle.bar3">
+            <Style.Animations>
+                <Animation Duration="0:0:0.8" Delay="0:0:0.2" Easing="SineEaseInOut">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="ScaleTransform.ScaleY" Value="1" />
+                    </KeyFrame>
+                    <KeyFrame Cue="40%">
+                        <Setter Property="ScaleTransform.ScaleY" Value="0.3" />
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="ScaleTransform.ScaleY" Value="1" />
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+
+        <!-- Veri Kaynakları: çizgiler sırayla sağa akıp soldan geri gelir -->
+        <Style Selector="ListBox.nav ListBoxItem:selected Rectangle.flow1">
+            <Style.Animations>
+                <Animation Duration="0:0:0.7" Delay="0:0:0" Easing="CubicEaseInOut">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="TranslateTransform.X" Value="0" />
+                        <Setter Property="Opacity" Value="1" />
+                    </KeyFrame>
+                    <KeyFrame Cue="45%">
+                        <Setter Property="TranslateTransform.X" Value="16" />
+                        <Setter Property="Opacity" Value="0" />
+                    </KeyFrame>
+                    <KeyFrame Cue="46%">
+                        <Setter Property="TranslateTransform.X" Value="-16" />
+                        <Setter Property="Opacity" Value="0" />
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="TranslateTransform.X" Value="0" />
+                        <Setter Property="Opacity" Value="1" />
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+        <Style Selector="ListBox.nav ListBoxItem:selected Rectangle.flow2">
+            <Style.Animations>
+                <Animation Duration="0:0:0.7" Delay="0:0:0.08" Easing="CubicEaseInOut">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="TranslateTransform.X" Value="0" />
+                        <Setter Property="Opacity" Value="1" />
+                    </KeyFrame>
+                    <KeyFrame Cue="45%">
+                        <Setter Property="TranslateTransform.X" Value="16" />
+                        <Setter Property="Opacity" Value="0" />
+                    </KeyFrame>
+                    <KeyFrame Cue="46%">
+                        <Setter Property="TranslateTransform.X" Value="-16" />
+                        <Setter Property="Opacity" Value="0" />
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="TranslateTransform.X" Value="0" />
+                        <Setter Property="Opacity" Value="1" />
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+        <Style Selector="ListBox.nav ListBoxItem:selected Rectangle.flow3">
+            <Style.Animations>
+                <Animation Duration="0:0:0.7" Delay="0:0:0.16" Easing="CubicEaseInOut">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="TranslateTransform.X" Value="0" />
+                        <Setter Property="Opacity" Value="1" />
+                    </KeyFrame>
+                    <KeyFrame Cue="45%">
+                        <Setter Property="TranslateTransform.X" Value="16" />
+                        <Setter Property="Opacity" Value="0" />
+                    </KeyFrame>
+                    <KeyFrame Cue="46%">
+                        <Setter Property="TranslateTransform.X" Value="-16" />
+                        <Setter Property="Opacity" Value="0" />
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="TranslateTransform.X" Value="0" />
+                        <Setter Property="Opacity" Value="1" />
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+
+        <!-- Grafik aralık sekmeleri: seçili olanın altı çizili -->
+        <Style Selector="ListBox.ranges ListBoxItem">
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="Margin" Value="2,0" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style Selector="ListBox.ranges ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0,0,0,2" />
+            <Setter Property="CornerRadius" Value="0" />
+        </Style>
+        <Style Selector="ListBox.ranges ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
+        <Style Selector="ListBox.ranges ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource MintBrush}" />
+        </Style>
+
+        <!-- Düğmeler: asistan açma (fab), ana eylem (accent), hazır soru (chip), simge (icon) -->
+        <Style Selector="Button.fab">
+            <Setter Property="Width" Value="56" />
+            <Setter Property="Height" Value="56" />
+            <Setter Property="CornerRadius" Value="28" />
+            <Setter Property="Background" Value="{StaticResource MintBrush}" />
+            <Setter Property="Foreground" Value="#10231E" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.accent">
+            <Setter Property="Background" Value="{StaticResource MintBrush}" />
+            <Setter Property="Foreground" Value="#10231E" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="14,6" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button.fab:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.fab:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.accent:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#BDF4EB" />
+            <Setter Property="Foreground" Value="#10231E" />
+        </Style>
+        <Style Selector="Button.accent:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#33353C" />
+            <Setter Property="Foreground" Value="{StaticResource FaintBrush}" />
+        </Style>
+        <Style Selector="Button.chip">
+            <Setter Property="Background" Value="{StaticResource ItemSelectedBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="0,0,6,6" />
+        </Style>
+        <Style Selector="Button.chip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#383A43" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
+        <Style Selector="Button.icon">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="CornerRadius" Value="6" />
+        </Style>
+        <Style Selector="Button.icon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource ItemHoverBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
+
+        <!-- Akıllı uyarı bildirimleri (sağ üst) -->
+        <Style Selector="NotificationCard">
+            <Setter Property="Background" Value="#26282E" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Width" Value="340" />
+        </Style>
+
+        <!-- Sohbet balonları: asistan solda, kullanıcı sağda -->
+        <Style Selector="Border.bubble">
+            <Setter Property="Background" Value="{StaticResource ItemSelectedBrush}" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="Margin" Value="0,0,36,8" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+        </Style>
+        <Style Selector="Border.bubble.user">
+            <Setter Property="Background" Value="{StaticResource MintBrush}" />
+            <Setter Property="Margin" Value="36,0,0,8" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+        </Style>
+        <Style Selector="Border.bubble > TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style Selector="Border.bubble.user > TextBlock">
+            <Setter Property="Foreground" Value="#10231E" />
         </Style>
     </Application.Styles>
 </Application>

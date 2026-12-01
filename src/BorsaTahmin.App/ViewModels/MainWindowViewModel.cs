@@ -1,56 +1,95 @@
+using System.ComponentModel;
+using BorsaTahmin.App.Services;
 using BorsaTahmin.ML.Infrastructure;
 using CommunityToolkit.Mvvm.ComponentModel;
-using Microsoft.Extensions.Logging;
 
 namespace BorsaTahmin.App.ViewModels;
 
 /// <summary>Ana pencere: panel ViewModel'lerini bir araya getirir (ALT-06). Diğer paneller eklendikçe buraya eklenir.</summary>
-public sealed partial class MainWindowViewModel(
-    StockListViewModel stockList,
-    ChartViewModel chart,
-    ModelStore models,
-    ILogger<MainWindowViewModel> logger) : ObservableObject
+public sealed partial class MainWindowViewModel : ObservableObject
 {
-    public StockListViewModel StockList { get; } = stockList;
+    internal static readonly string[] PageTitles = ["Genel Bakış", "Model Karşılaştırma", "Veri Kaynakları"];
 
-    public ChartViewModel Chart { get; } = chart;
+    private readonly ModelStore _models;
+    private string _modelStatus = "";
+
+    /// <summary>Sol menüde seçili sayfa: 0 Genel Bakış, 1 Model Karşılaştırma, 2 Veri Kaynakları.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PageTitle))]
+    private int _selectedPageIndex;
+
+    public MainWindowViewModel(
+        StockListViewModel stockList,
+        ChartViewModel chart,
+        AssistantViewModel assistant,
+        AlertMonitor alerts,
+        ModelStore models,
+        ErrorHandler errors)
+    {
+        StockList = stockList;
+        Chart = chart;
+        Assistant = assistant;
+        Alerts = alerts;
+        Errors = errors;
+        _models = models;
+
+        // Fiyatlar her yenilendiğinde akıllı uyarılar denetlenir.
+        StockList.QuotesRefreshed += () => _ = Alerts.CheckAsync(StockList.Stocks);
+
+        Errors.PropertyChanged += OnConnectionInputChanged;
+        Chart.PropertyChanged += OnConnectionInputChanged;
+        Assistant.PageRequested += page => SelectedPageIndex = page;
+    }
+
+    public StockListViewModel StockList { get; }
+
+    public ChartViewModel Chart { get; }
+
+    /// <summary>Sağ alttaki yardım asistanı.</summary>
+    public AssistantViewModel Assistant { get; }
+
+    /// <summary>Akıllı uyarılar; ana pencere sağ üstte bildirim olarak gösterir.</summary>
+    public AlertMonitor Alerts { get; }
+
+    /// <summary>Hata şeridi ve çevrimdışı durumu (ALT-04). Panel ViewModel'leri de aynı nesneyi kullanır.</summary>
+    public ErrorHandler Errors { get; }
+
+    public string PageTitle => PageTitles[Math.Clamp(SelectedPageIndex, 0, PageTitles.Length - 1)];
 
     /// <summary>Her zaman görünür sorumluluk reddi (UI-09).</summary>
     public string Disclaimer => "⚠ Bu uygulama akademik amaçlıdır; tahminler yatırım tavsiyesi değildir.";
 
-    [ObservableProperty]
-    private string _statusText = "";
+    /// <summary>Alt çubuk: bağlantı ve model durumu (UI-09).</summary>
+    public string StatusText => $"{(Errors.IsOffline ? "Çevrimdışı" : "Çevrimiçi")} · {_modelStatus}";
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasStartupError))]
-    private string? _startupError;
+    /// <summary>Çevrimdışıyken üst çubukta görünür (UC-7); çevrimiçiyken null.</summary>
+    public string? OfflineWarning => !Errors.IsOffline
+        ? null
+        : Chart.Bars.Count > 0
+            ? $"Çevrimdışı — kayıtlı veriler gösteriliyor (son veri: {Chart.Bars[^1].Date:dd.MM.yyyy})"
+            : "Çevrimdışı — kayıtlı veriler gösteriliyor";
 
-    public bool HasStartupError => StartupError is not null;
-
-    public void ReportStartupError(string message) => StartupError = message;
-
-    /// <summary>Pencere açılınca çağrılır: mesaj dinleyicileri etkinleşir, veriler yüklenir.</summary>
+    /// <summary>Pencere açılınca çağrılır: mesaj dinleyicileri etkinleşir, veriler yerel veritabanından yüklenir.</summary>
     public async Task InitializeAsync()
     {
         StockList.IsActive = true;
         Chart.IsActive = true;
 
-        UpdateStatus();
-        try
-        {
-            await StockList.LoadAsync();
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Başlangıç verileri yüklenemedi");
-            StartupError = "Başlangıç verileri yüklenemedi. Ayrıntılar günlükte.";
-        }
+        var sentiment = _models.HasModel(ModelStore.SentimentModel) ? "yüklü" : "yok";
+        var direction = _models.HasModel(ModelStore.DirectionModelB) ? "yüklü" : "yok";
+        _modelStatus = $"Duygu modeli: {sentiment} · Yön modeli: {direction}";
+
+        Errors.CheckNetwork();
+        OnPropertyChanged(nameof(StatusText));
+        await Errors.RunAsync("Başlangıç verileri", StockList.LoadAsync);
     }
 
-    private void UpdateStatus()
+    private void OnConnectionInputChanged(object? sender, PropertyChangedEventArgs e)
     {
-        var sentiment = models.HasModel(ModelStore.SentimentModel) ? "yüklü" : "yok";
-        var direction = models.HasModel(ModelStore.DirectionModelB) ? "yüklü" : "yok";
-        StatusText = $"Duygu modeli: {sentiment} · Yön modeli: {direction}";
+        if (e.PropertyName is nameof(ErrorHandler.IsOffline) or nameof(ChartViewModel.Bars))
+        {
+            OnPropertyChanged(nameof(StatusText));
+            OnPropertyChanged(nameof(OfflineWarning));
+        }
     }
 }

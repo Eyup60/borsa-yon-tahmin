@@ -3,7 +3,6 @@ using BorsaTahmin.App.Messages;
 using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Entities;
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
 
@@ -59,11 +58,16 @@ public sealed partial class ChartViewModel(
         }
     }
 
-    [RelayCommand]
-    private Task SetRangeAsync(string range)
+    /// <summary>Grafiğin üstündeki aralık sekmeleri.</summary>
+    public IReadOnlyList<string> Ranges { get; } = ["1A", "3A", "6A", "1Y", "2Y"];
+
+    /// <summary>Aralık sekmesi değişince grafik yeniden yüklenir (LoadAsync hataları kendi içinde yakalar).</summary>
+    partial void OnSelectedRangeChanged(string value)
     {
-        SelectedRange = range;
-        return _symbol is null ? Task.CompletedTask : LoadAsync(_symbol);
+        if (_symbol is not null)
+        {
+            _ = LoadAsync(_symbol);
+        }
     }
 
     public async Task LoadAsync(string symbol, CancellationToken ct = default)
@@ -146,7 +150,7 @@ public sealed partial class ChartViewModel(
         _ => today.AddMonths(-6),
     });
 
-    private static string RangeLabel(string range) => range switch
+    internal static string RangeLabel(string range) => range switch
     {
         "1A" => "son 1 ay",
         "3A" => "son 3 ay",
