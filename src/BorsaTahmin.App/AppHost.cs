@@ -53,6 +53,7 @@ public static class AppHost
 
         services.AddSingleton<StockListViewModel>();
         services.AddSingleton<ChartViewModel>();
+        services.AddSingleton<PredictionPanelViewModel>();
         services.AddSingleton<MainWindowViewModel>();
         return services;
     }
