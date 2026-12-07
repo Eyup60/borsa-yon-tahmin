@@ -68,6 +68,15 @@
             <Setter Property="CornerRadius" Value="14" />
         </Style>
 
+        <!-- Kart içindeki ikincil kutu (ör. tahmin kartındaki Model A / B kutuları) -->
+        <Style Selector="Border.inset">
+            <Setter Property="Background" Value="#24262C" />
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="12,10" />
+        </Style>
+
         <!-- Henüz yazılmamış paneller için yer tutucu -->
         <Style Selector="Border.placeholder">
             <Setter Property="Background" Value="{StaticResource CardBrush}" />

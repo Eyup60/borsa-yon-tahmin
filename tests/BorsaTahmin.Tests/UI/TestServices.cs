@@ -110,9 +110,11 @@ internal static class TestServices
         return network;
     }
 
+    /// <param name="predictor">Yön tahmini; verilmezse sahte servis (her zaman %50 Yükseliş).</param>
     public static MainWindowViewModel CreateMainWindowViewModel(
-        IMarketDataRepository repository, AppOptions options, INetworkStatus? network = null)
+        IMarketDataRepository repository, AppOptions options, INetworkStatus? network = null, IDirectionPredictor? predictor = null)
     {
+        predictor ??= new FakeDirectionPredictor();
         var messenger = new WeakReferenceMessenger();
         var wrapped = Options.Create(options);
 
@@ -123,11 +125,13 @@ internal static class TestServices
         var errors = new ErrorHandler(network ?? CreateNetwork(), NullLogger<ErrorHandler>.Instance);
 
         var assistant = new AssistantViewModel(
-            Parser, stockList, chart, new FakeDirectionPredictor(),
-            repository, models, NullLogger<AssistantViewModel>.Instance);
+            Parser, stockList, chart, predictor, repository, models, NullLogger<AssistantViewModel>.Instance);
 
-        var alerts = new AlertMonitor(wrapped, new FakeDirectionPredictor(), NullLogger<AlertMonitor>.Instance);
+        var alerts = new AlertMonitor(wrapped, predictor, NullLogger<AlertMonitor>.Instance);
 
-        return new MainWindowViewModel(stockList, chart, assistant, alerts, models, errors);
+        var prediction = new PredictionPanelViewModel(
+            messenger, predictor, repository, models, NullLogger<PredictionPanelViewModel>.Instance);
+
+        return new MainWindowViewModel(stockList, chart, prediction, assistant, alerts, models, errors);
     }
 }

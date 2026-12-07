@@ -21,6 +21,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public MainWindowViewModel(
         StockListViewModel stockList,
         ChartViewModel chart,
+        PredictionPanelViewModel prediction,
         AssistantViewModel assistant,
         AlertMonitor alerts,
         ModelStore models,
@@ -28,6 +29,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         StockList = stockList;
         Chart = chart;
+        Prediction = prediction;
         Assistant = assistant;
         Alerts = alerts;
         Errors = errors;
@@ -44,6 +46,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public StockListViewModel StockList { get; }
 
     public ChartViewModel Chart { get; }
+
+    /// <summary>Yön tahmin kartı (UI-06) ve Model Karşılaştırma sayfası (UI-07) — Ali.</summary>
+    public PredictionPanelViewModel Prediction { get; }
 
     /// <summary>Sağ alttaki yardım asistanı.</summary>
     public AssistantViewModel Assistant { get; }
@@ -74,6 +79,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         StockList.IsActive = true;
         Chart.IsActive = true;
+        Prediction.IsActive = true;
 
         var sentiment = _models.HasModel(ModelStore.SentimentModel) ? "yüklü" : "yok";
         var direction = _models.HasModel(ModelStore.DirectionModelB) ? "yüklü" : "yok";
@@ -82,6 +88,15 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Errors.CheckNetwork();
         OnPropertyChanged(nameof(StatusText));
         await Errors.RunAsync("Başlangıç verileri", StockList.LoadAsync);
+    }
+
+    /// <summary>Model Karşılaştırma sayfası açılınca metrikler yeniden okunur (model bu arada eğitilmiş olabilir).</summary>
+    partial void OnSelectedPageIndexChanged(int value)
+    {
+        if (value == 1)
+        {
+            Prediction.RefreshMetrics();
+        }
     }
 
     private void OnConnectionInputChanged(object? sender, PropertyChangedEventArgs e)

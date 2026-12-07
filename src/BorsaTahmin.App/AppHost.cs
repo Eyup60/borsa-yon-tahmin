@@ -56,6 +56,7 @@ public static class AppHost
         services.TryAddSingleton<IMarketDataRepository, EmptyMarketDataRepository>();
 
         // Model servisleri AddBorsaML'e kaydedilene kadar sahteleri kullanılır (TryAdd: gerçek kayıt varsa dokunmaz).
+        // Yön tahmini artık AddBorsaML'de (DirectionPredictor); duygu servisi eklenince sahtesi de devreden çıkar.
         services.TryAddSingleton<ISentimentService, FakeSentimentService>();
         services.TryAddSingleton<IDirectionPredictor, FakeDirectionPredictor>();
 
@@ -63,6 +64,7 @@ public static class AppHost
 
         services.AddSingleton<StockListViewModel>();
         services.AddSingleton<ChartViewModel>();
+        services.AddSingleton<PredictionPanelViewModel>();
         services.AddSingleton<AssistantViewModel>();
         services.AddSingleton<MainWindowViewModel>();
         return services;

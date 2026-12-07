@@ -127,7 +127,7 @@
             <Carousel SelectedIndex="{Binding SelectedPageIndex}" Margin="28,0,28,14">
 
                 <!-- Genel Bakış -->
-                <Grid RowDefinitions="Auto,*,250">
+                <Grid RowDefinitions="Auto,*,300">
 
                     <!-- Üst şerit: hisseler, son kapanış, değişim ve son 30 günün mini grafiği -->
                     <Border Classes="card" Padding="6">
@@ -160,15 +160,109 @@
                         <Border Classes="placeholder" Margin="0,0,16,0">
                             <TextBlock Text="Haberler ve günlük duygu skoru&#10;(UI-04, UI-05 · Kadir Efe)" />
                         </Border>
-                        <Border Grid.Column="1" Classes="placeholder">
-                            <TextBlock Text="Tahmin kartı ve Model A / B&#10;(UI-06 · Ali)" />
+                        <!-- Ertesi gün yön tahmini ve Model A / B özeti (UI-06 · Ali) -->
+                        <Border Grid.Column="1" Classes="card" Padding="16,14">
+                            <ScrollViewer>
+                                <StackPanel Spacing="10">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel>
+                                            <TextBlock Text="Ertesi Gün Yön Tahmini" Classes="card-title" />
+                                            <TextBlock Text="{Binding Prediction.TargetDateText}" Classes="muted" FontSize="11" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Classes="chip" Content="Yenile" Margin="0"
+                                                Command="{Binding Prediction.RefreshPredictionCommand}" VerticalAlignment="Top" />
+                                    </Grid>
+
+                                    <!-- Model B: ana tahmin -->
+                                    <Border Classes="inset">
+                                        <StackPanel Spacing="2">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Text="Model B · fiyat + duygu" Classes="muted" FontSize="12" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Prediction.SelectedSymbol}" FontWeight="Bold" FontSize="12"
+                                                           Foreground="{StaticResource MintBrush}" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Text="{Binding Prediction.ModelBDirectionText}" FontSize="22" FontWeight="Bold"
+                                                           Classes.up="{Binding Prediction.IsModelBUp}" Classes.down="{Binding Prediction.IsModelBDown}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Prediction.ModelBProbabilityText}" FontSize="15" FontWeight="SemiBold"
+                                                           VerticalAlignment="Center" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Model A: karşılaştırma -->
+                                    <Border Classes="inset">
+                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                                            <TextBlock Text="Model A · yalnızca fiyat" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Prediction.ModelADirectionText}" FontWeight="SemiBold" FontSize="13"
+                                                       Classes.up="{Binding Prediction.IsModelAUp}" Classes.down="{Binding Prediction.IsModelADown}" />
+                                            <TextBlock Grid.Column="2" Text="{Binding Prediction.ModelAProbabilityText}" FontSize="13" />
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- Test seti performansı -->
+                                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="3" Margin="2,0">
+                                        <TextBlock Text="Model A doğruluk" Classes="muted" FontSize="12" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Prediction.ModelAAccuracyText}" FontSize="12" />
+                                        <TextBlock Grid.Row="1" Text="Model B doğruluk" Classes="muted" FontSize="12" />
+                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Prediction.ModelBAccuracyText}" FontSize="12" FontWeight="SemiBold" />
+                                        <TextBlock Grid.Row="2" Text="Duygu katkısı (B − A)" Classes="muted" FontSize="12" />
+                                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Prediction.SentimentGainAccuracyText}" FontSize="12" FontWeight="Bold"
+                                                   Foreground="{StaticResource MintBrush}" />
+                                    </Grid>
+
+                                    <TextBlock Text="{Binding Prediction.StatusMessage}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </ScrollViewer>
                         </Border>
                     </Grid>
                 </Grid>
 
                 <!-- Model Karşılaştırma -->
-                <Border Classes="placeholder">
-                    <TextBlock Text="Model A / Model B karşılaştırması&#10;(UI-07 · Ali)" />
+                <!-- Model A / Model B karşılaştırması (UI-07 · Ali) -->
+                <Border Classes="card" Padding="28,24">
+                    <StackPanel Spacing="18" MaxWidth="820" HorizontalAlignment="Left">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Model A (yalnızca fiyat) ile Model B (fiyat + duygu)" Classes="card-title" FontSize="18" />
+                            <TextBlock Text="Zaman sıralı %70 eğitim / %15 doğrulama / %15 test bölmesinde test seti metrikleri"
+                                       Classes="muted" FontSize="12" />
+                        </StackPanel>
+
+                        <Border Classes="inset" Padding="20,14">
+                            <Grid ColumnDefinitions="2*,1*,1*,1*" RowDefinitions="Auto,Auto,Auto,Auto">
+                                <TextBlock Text="Model" Classes="muted" FontWeight="SemiBold" Margin="0,0,0,10" />
+                                <TextBlock Grid.Column="1" Text="Doğruluk" Classes="muted" FontWeight="SemiBold" HorizontalAlignment="Right" Margin="0,0,0,10" />
+                                <TextBlock Grid.Column="2" Text="F1" Classes="muted" FontWeight="SemiBold" HorizontalAlignment="Right" Margin="0,0,0,10" />
+                                <TextBlock Grid.Column="3" Text="ROC AUC" Classes="muted" FontWeight="SemiBold" HorizontalAlignment="Right" Margin="0,0,0,10" />
+
+                                <TextBlock Grid.Row="1" Text="Model A (Teknik + SSA + XU100)" Margin="0,6" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Prediction.ModelAAccuracyText}" HorizontalAlignment="Right" Margin="0,6" />
+                                <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding Prediction.ModelAF1Text}" HorizontalAlignment="Right" Margin="0,6" />
+                                <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding Prediction.ModelAAucText}" HorizontalAlignment="Right" Margin="0,6" />
+
+                                <TextBlock Grid.Row="2" Text="Model B (Model A + günlük duygu skoru)" FontWeight="SemiBold" Margin="0,6" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Prediction.ModelBAccuracyText}" FontWeight="SemiBold" HorizontalAlignment="Right" Margin="0,6" />
+                                <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding Prediction.ModelBF1Text}" FontWeight="SemiBold" HorizontalAlignment="Right" Margin="0,6" />
+                                <TextBlock Grid.Row="2" Grid.Column="3" Text="{Binding Prediction.ModelBAucText}" FontWeight="SemiBold" HorizontalAlignment="Right" Margin="0,6" />
+
+                                <Border Grid.Row="3" Grid.ColumnSpan="4" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,1,0,0" Margin="0,8,0,0" />
+                                <TextBlock Grid.Row="3" Text="Duygu katkısı (Model B − Model A)" FontWeight="Bold" Foreground="{StaticResource MintBrush}" Margin="0,14,0,0" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Prediction.SentimentGainAccuracyText}" FontWeight="Bold"
+                                           Foreground="{StaticResource MintBrush}" HorizontalAlignment="Right" Margin="0,14,0,0" />
+                                <TextBlock Grid.Row="3" Grid.Column="2" Text="{Binding Prediction.SentimentGainF1Text}" FontWeight="Bold"
+                                           Foreground="{StaticResource MintBrush}" HorizontalAlignment="Right" Margin="0,14,0,0" />
+                                <TextBlock Grid.Row="3" Grid.Column="3" Text="{Binding Prediction.SentimentGainAucText}" FontWeight="Bold"
+                                           Foreground="{StaticResource MintBrush}" HorizontalAlignment="Right" Margin="0,14,0,0" />
+                            </Grid>
+                        </Border>
+
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="Son eğitim:" Classes="muted" FontSize="12" />
+                            <TextBlock Text="{Binding Prediction.TrainedAtText}" FontSize="12" FontWeight="SemiBold" />
+                        </StackPanel>
+                        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                                   Text="Modeller BorsaTahmin.Trainer ile eğitilir: dotnet run --project src/BorsaTahmin.Trainer -- train-direction" />
+                    </StackPanel>
                 </Border>
 
                 <!-- Veri Kaynakları -->

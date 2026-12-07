@@ -1,4 +1,5 @@
 using BorsaTahmin.App.ViewModels;
+using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Models;
 using BorsaTahmin.Core.Options;
 using BorsaTahmin.ML.Assistant;
@@ -6,6 +7,7 @@ using BorsaTahmin.ML.Infrastructure;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.ML;
+using NSubstitute;
 
 namespace BorsaTahmin.Tests.UI;
 
@@ -92,6 +94,25 @@ public sealed class AssistantViewModelTests
 
         Assert.Contains("Model B (sahte): ASELS için", reply);
         Assert.EndsWith("Bu bir yatırım tavsiyesi değildir.", reply);
+    }
+
+    [Fact]
+    public async Task TahminIcinVeriYetmezse_AnlasilirCevapVerilir()
+    {
+        var predictor = Substitute.For<IDirectionPredictor>();
+        predictor.PredictNextDayAsync(Arg.Any<string>(), Arg.Any<DateOnly>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns<DirectionResult>(_ => throw new InvalidOperationException("en az 40 işlem günü gerekir"));
+        var main = await CreateAsync();
+        var assistant = new AssistantViewModel(
+            TestServices.Parser, main.StockList, main.Chart, predictor, TestServices.CreateRepository(),
+            new ModelStore(new MLContext(seed: 42), Options.Create(TestServices.CreateOptions()), NullLogger<ModelStore>.Instance),
+            NullLogger<AssistantViewModel>.Instance);
+
+        await assistant.AskAsync("yarın ASELS yükselir mi?", Ct);
+
+        Assert.Equal(
+            "ASELS için tahmin yapacak kadar fiyat verisi yok (en az 40 işlem günü gerekir). Önce verileri güncellemek gerekiyor.",
+            assistant.Messages[^1].Text);
     }
 
     [Fact]

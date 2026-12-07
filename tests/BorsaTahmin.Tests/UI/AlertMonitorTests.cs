@@ -45,6 +45,20 @@ public sealed class AlertMonitorTests
         Assert.Equal("Model B: ASELS için tahmin Yükseliş → Düşüş (30.11). Yatırım tavsiyesi değildir.", alert.Message);
     }
 
+    /// <summary>Yön modeli yeterli fiyat geçmişi bulamazsa (Ali'nin modeli hata verir) diğer uyarılar yine çalışır.</summary>
+    [Fact]
+    public async Task TahminHataVerirse_DigerUyarilarSurer()
+    {
+        var predictor = Substitute.For<IDirectionPredictor>();
+        predictor.PredictNextDayAsync(Arg.Any<string>(), Arg.Any<DateOnly>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns<DirectionResult>(_ => throw new InvalidOperationException("en az 40 işlem günü gerekir"));
+        var monitor = CreateMonitor(predictor: predictor);
+
+        var alerts = await monitor.EvaluateAsync([Stock("THYAO", -4.0, Friday)], Friday.AddDays(1), Ct);
+
+        Assert.Equal("THYAO ▼ %4,0", Assert.Single(alerts).Title);
+    }
+
     [Fact]
     public async Task VerilerEskiyseTekUyari()
     {

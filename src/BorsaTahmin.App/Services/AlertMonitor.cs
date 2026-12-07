@@ -141,9 +141,9 @@ public sealed class AlertMonitor(IOptions<AppOptions> options, IDirectionPredict
                 $"Model {now.ModelName}: {symbol} için tahmin {Label(before.Direction)} → {Label(now.Direction)} " +
                 $"({now.ForDate.ToString("dd.MM", Turkish)}). Yatırım tavsiyesi değildir.");
         }
-        catch (ModelNotFoundException)
+        catch (Exception ex) when (ex is ModelNotFoundException or InvalidOperationException)
         {
-            return null; // model yoksa bu kural atlanır
+            return null; // model yoksa ya da yeterli fiyat geçmişi yoksa bu kural atlanır, diğer uyarılar sürer
         }
     }
 

@@ -92,12 +92,24 @@ Proje dört modülden oluşur; her ekip üyesi bir modülden sorumludur. Modüll
 | Sistem altyapısı, ana pencere, grafik, hata yönetimi, yardım asistanı, akıllı uyarılar | Eyüp Sansar | ✅ Tamamlandı |
 | Veri toplama, veritabanı, işlem günü hizalama | Alperen Sezen | ⏳ Eklenecek |
 | Türkçe haberlerde duygu analizi (1. aşama) | Kadir Efe Üçgün | ⏳ Eklenecek |
-| Zaman serisi ve yön tahmini, Model A / B (2. aşama) | Ali Aydın | ⏳ Eklenecek |
+| Zaman serisi ve yön tahmini, Model A / B (2. aşama) | Ali Aydın | 🟡 İlk sürüm eklendi |
 
 Henüz eklenmemiş modüllerin yerinde şimdilik şunlar görünür:
 - Veri modülü gelene kadar grafik ve listeler **"Henüz veri yok"** gösterir.
-- Haber paneli ve tahmin kartı birer yer tutucu kutudur.
-- Modeller eğitilene kadar alt çubukta "Duygu modeli: yok · Yön modeli: yok" yazar.
+- Haber paneli bir yer tutucu kutudur.
+- Yön modeli eğitilene kadar tahmin kartında "Model yüklü değil" yazar; alt çubukta modellerin durumu görünür.
+
+### Yön modelini eğitmek
+
+Tahmin kartı ve Model Karşılaştırma sayfası, eğitilmiş yön modelleriyle dolar:
+
+```bash
+dotnet run --project src/BorsaTahmin.Trainer -- train-direction --data <özellik-matrisi.csv>
+```
+
+`--data` verilmezse araç **yapay (sentetik) demo verisiyle** eğitir. Bu yalnızca akışın çalıştığını göstermek
+içindir; çıkan doğruluk değerleri gerçek piyasa sonucu değildir. Modeller ve ölçütler, aşağıdaki veri klasörünün
+`models/` alt klasörüne yazılır (`--out <klasör>` ile değiştirilebilir).
 
 ## Nasıl çalıştırılır?
 

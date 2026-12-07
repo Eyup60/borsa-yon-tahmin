@@ -204,7 +204,9 @@ public sealed partial class AssistantViewModel(
 
         try
         {
-            var result = await predictor.PredictNextDayAsync(stock.Symbol, DateOnly.FromDateTime(DateTime.Today), ct: ct);
+            // Tahmin, son fiyat gününün kapanışından sonraki işlem günü içindir (tahmin kartıyla aynı).
+            var referenceDay = stock.LastDate ?? DateOnly.FromDateTime(DateTime.Today);
+            var result = await predictor.PredictNextDayAsync(stock.Symbol, referenceDay, ct: ct);
             var direction = result.Direction == Direction.Yukselis ? "▲ Yükseliş" : "▼ Düşüş";
             return string.Format(
                 Turkish,
@@ -214,6 +216,11 @@ public sealed partial class AssistantViewModel(
         catch (ModelNotFoundException)
         {
             return "Yön modeli bulunamadı — Trainer'ı çalıştırmak gerekiyor.";
+        }
+        catch (InvalidOperationException)
+        {
+            // Yön modeli en az 40 işlem günlük fiyat geçmişi ister.
+            return $"{stock.Symbol} için tahmin yapacak kadar fiyat verisi yok (en az 40 işlem günü gerekir). Önce verileri güncellemek gerekiyor.";
         }
     }
 
