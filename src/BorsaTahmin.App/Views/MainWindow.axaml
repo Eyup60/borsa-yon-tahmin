@@ -58,11 +58,36 @@
                         </DockPanel>
                     </Border>
 
-                    <!-- Orta: grafik (UI-03) ve haber paneli alanı -->
+                    <!-- Orta: grafik (UI-03) ve haber paneli alanı (UI-04, UI-05) -->
                     <Grid Grid.Column="1" RowDefinitions="3*,2*">
                         <views:PriceChartView DataContext="{Binding Chart}" Margin="0,0,0,10" />
-                        <Border Grid.Row="1" Classes="placeholder">
-                            <TextBlock Text="Haberler paneli (UI-04, UI-05)" />
+                        <Border Grid.Row="1" Classes="panel">
+                            <DockPanel>
+                                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                                    <TextBlock Text="Finansal Haberler &amp; Duygu Analizi" Classes="h" />
+                                    <Border Grid.Column="1" Background="#EEF2FF" CornerRadius="6" Padding="8,3">
+                                        <TextBlock Text="{Binding News.DailyScoreSummary}" FontSize="11" FontWeight="SemiBold" Foreground="#1E3A8A" />
+                                    </Border>
+                                </Grid>
+
+                                <TextBlock DockPanel.Dock="Bottom" Text="{Binding News.StatusMessage}" Classes="muted" FontSize="11" Margin="0,6,0,0" />
+
+                                <ListBox ItemsSource="{Binding News.NewsItems}" Background="Transparent">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:NewsHeadlineItemViewModel">
+                                            <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+                                                <StackPanel Spacing="2" Margin="0,0,8,0">
+                                                    <TextBlock Text="{Binding Headline}" TextWrapping="Wrap" FontSize="12" />
+                                                    <TextBlock Text="{Binding MetaText}" Classes="muted" FontSize="10" />
+                                                </StackPanel>
+                                                <Border Grid.Column="1" Background="{Binding BadgeBackground}" CornerRadius="6" Padding="8,3" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding BadgeText}" Foreground="{Binding BadgeForeground}" FontSize="11" FontWeight="SemiBold" />
+                                                </Border>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </DockPanel>
                         </Border>
                     </Grid>
 
