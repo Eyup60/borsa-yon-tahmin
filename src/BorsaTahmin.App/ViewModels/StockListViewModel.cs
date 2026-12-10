@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
+using Avalonia;
 using BorsaTahmin.App.Messages;
 using BorsaTahmin.App.Services;
 using BorsaTahmin.Core.Abstractions;
@@ -66,10 +68,13 @@ public sealed partial class StockListViewModel : ViewModelBase, IRecipient<DataR
 
     public async void Receive(DataRefreshedMessage message) => await RefreshQuotesAsync();
 
-    /// <summary>Son kapanış ve günlük değişimi yerel veritabanından okur.</summary>
+    /// <summary>Fiyat özetleri her yenilendiğinde yayınlanır; akıllı uyarılar bunu dinler.</summary>
+    public event Action? QuotesRefreshed;
+
+    /// <summary>Son kapanışı, günlük değişimi ve son 30 günün mini grafiğini yerel veritabanından okur.</summary>
     public async Task RefreshQuotesAsync(CancellationToken ct = default)
     {
-        var from = DateOnly.FromDateTime(DateTime.Today.AddDays(-14));
+        var from = DateOnly.FromDateTime(DateTime.Today.AddDays(-30));
         foreach (var item in Stocks)
         {
             try
@@ -82,6 +87,9 @@ public sealed partial class StockListViewModel : ViewModelBase, IRecipient<DataR
 
                 var last = bars[^1];
                 item.LastClose = last.Close;
+                item.LastDate = last.Date;
+                // Mini grafik: x = gün sırası, y = −kapanış (ekranda y aşağı doğru artar). Polyline kutuya sığdırır.
+                item.Sparkline = bars.Select((b, i) => new Point(i, -(double)b.Close)).ToList();
                 if (bars.Count >= 2 && bars[^2].Close != 0)
                 {
                     item.ChangePercent = (double)((last.Close - bars[^2].Close) / bars[^2].Close * 100);
@@ -92,12 +100,16 @@ public sealed partial class StockListViewModel : ViewModelBase, IRecipient<DataR
                 _logger.LogWarning(ex, "Fiyat özeti okunamadı: {Symbol}", item.Symbol);
             }
         }
+
+        QuotesRefreshed?.Invoke();
     }
 }
 
 /// <summary>Listedeki bir hisse satırı.</summary>
 public sealed partial class StockItemViewModel(string symbol, string name, bool isIndex) : ObservableObject
 {
+    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
+
     public string Symbol { get; } = symbol;
 
     public string Name { get; } = name;
@@ -112,9 +124,18 @@ public sealed partial class StockItemViewModel(string symbol, string name, bool 
     [NotifyPropertyChangedFor(nameof(ChangeText), nameof(IsUp), nameof(IsDown))]
     private double? _changePercent;
 
-    public string LastCloseText => LastClose is { } value ? value.ToString("N2") : "—";
+    /// <summary>Son fiyatın tarihi (son işlem günü).</summary>
+    [ObservableProperty]
+    private DateOnly? _lastDate;
 
-    public string ChangeText => ChangePercent is { } c ? $"{(c >= 0 ? "▲" : "▼")} %{Math.Abs(c):0.0}" : "";
+    /// <summary>Üst şeritteki mini grafik için son 30 günün kapanışları.</summary>
+    [ObservableProperty]
+    private IList<Point> _sparkline = [];
+
+    // Bilgisayarın bölge ayarı ne olursa olsun Türkçe biçim: 1.234,56 ve %1,2
+    public string LastCloseText => LastClose is { } value ? value.ToString("N2", Turkish) : "—";
+
+    public string ChangeText => ChangePercent is { } c ? string.Format(Turkish, "{0} %{1:0.0}", c >= 0 ? "▲" : "▼", Math.Abs(c)) : "";
 
     public bool IsUp => ChangePercent >= 0;
 

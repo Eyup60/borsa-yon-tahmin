@@ -4,6 +4,7 @@ using BorsaTahmin.App.ViewModels;
 using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Options;
 using BorsaTahmin.ML;
+using BorsaTahmin.ML.Assistant;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -47,13 +48,24 @@ public static class AppHost
     {
         services.AddSingleton<IUserSettingsStore, JsonUserSettingsStore>();
         services.AddSingleton<IMessenger>(WeakReferenceMessenger.Default);
+        services.AddSingleton<INetworkStatus, SystemNetworkStatus>();
+        services.AddSingleton<ErrorHandler>();
+        services.AddSingleton<AlertMonitor>();
 
         // Veri katmanı kaydedilmemişse uygulama boş repository ile açılır (TryAdd: gerçek kayıt varsa dokunmaz).
         services.TryAddSingleton<IMarketDataRepository, EmptyMarketDataRepository>();
 
+        // Model servisleri AddBorsaML'e kaydedilene kadar sahteleri kullanılır (TryAdd: gerçek kayıt varsa dokunmaz).
+        // Yön tahmini artık AddBorsaML'de (DirectionPredictor); duygu servisi eklenince sahtesi de devreden çıkar.
+        services.TryAddSingleton<ISentimentService, FakeSentimentService>();
+        services.TryAddSingleton<IDirectionPredictor, FakeDirectionPredictor>();
+
+        services.AddSingleton<IntentParser>();
+
         services.AddSingleton<StockListViewModel>();
         services.AddSingleton<ChartViewModel>();
         services.AddSingleton<PredictionPanelViewModel>();
+        services.AddSingleton<AssistantViewModel>();
         services.AddSingleton<MainWindowViewModel>();
         return services;
     }

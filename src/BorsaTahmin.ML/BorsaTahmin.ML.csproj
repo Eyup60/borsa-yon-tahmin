@@ -18,4 +18,13 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Asistanın niyet örnekleri (Eyüp) -->
+    <EmbeddedResource Include="Assistant\intents.json" LogicalName="BorsaTahmin.ML.Assistant.intents.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BorsaTahmin.Tests" />
+  </ItemGroup>
+
 </Project>
