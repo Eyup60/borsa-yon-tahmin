@@ -1,0 +1,70 @@
+using BorsaTahmin.Core.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace BorsaTahmin.Data.Persistence;
+
+public sealed class BorsaDbContext(DbContextOptions<BorsaDbContext> options) : DbContext(options)
+{
+    public DbSet<Stock> Stocks => Set<Stock>();
+    public DbSet<PriceBar> Prices => Set<PriceBar>();
+    public DbSet<NewsItem> News => Set<NewsItem>();
+    public DbSet<DailySentiment> DailySentiments => Set<DailySentiment>();
+    public DbSet<Prediction> Predictions => Set<Prediction>();
+    public DbSet<DataSourceStatus> DataSourceStatuses => Set<DataSourceStatus>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Stock>(entity =>
+        {
+            entity.ToTable("Stocks");
+            entity.HasKey(x => x.Symbol);
+            entity.Property(x => x.Symbol).HasMaxLength(20);
+            entity.Property(x => x.Name).HasMaxLength(120);
+            entity.Property(x => x.Aliases).HasMaxLength(500);
+        });
+
+        modelBuilder.Entity<PriceBar>(entity =>
+        {
+            entity.ToTable("Prices");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Symbol).HasMaxLength(20);
+            entity.HasIndex(x => new { x.Symbol, x.Date }).IsUnique();
+        });
+
+        modelBuilder.Entity<NewsItem>(entity =>
+        {
+            entity.ToTable("News");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Symbol).HasMaxLength(20);
+            entity.Property(x => x.Headline).HasMaxLength(600);
+            entity.Property(x => x.Source).HasMaxLength(100);
+            entity.Property(x => x.Url).HasMaxLength(1000);
+            entity.HasIndex(x => x.Url).IsUnique();
+            entity.HasIndex(x => new { x.Symbol, x.TradingDay });
+        });
+
+        modelBuilder.Entity<DailySentiment>(entity =>
+        {
+            entity.ToTable("DailySentiments");
+            entity.HasKey(x => new { x.Symbol, x.TradingDay });
+            entity.Property(x => x.Symbol).HasMaxLength(20);
+        });
+
+        modelBuilder.Entity<Prediction>(entity =>
+        {
+            entity.ToTable("Predictions");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Symbol).HasMaxLength(20);
+            entity.Property(x => x.ModelName).HasMaxLength(20);
+            entity.HasIndex(x => new { x.Symbol, x.ForDate, x.ModelName }).IsUnique();
+        });
+
+        modelBuilder.Entity<DataSourceStatus>(entity =>
+        {
+            entity.ToTable("DataSourceStatuses");
+            entity.HasKey(x => x.Source);
+            entity.Property(x => x.Source).HasMaxLength(100);
+            entity.Property(x => x.LastError).HasMaxLength(1000);
+        });
+    }
+}
