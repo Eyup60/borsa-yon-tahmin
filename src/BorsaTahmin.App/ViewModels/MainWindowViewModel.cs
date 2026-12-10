@@ -13,12 +13,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
         StockListViewModel stockList,
         ChartViewModel chart,
         PredictionPanelViewModel prediction,
+        NewsSentimentViewModel news,
         ModelStore models,
         ILogger<MainWindowViewModel> logger)
     {
         StockList = stockList;
         Chart = chart;
         Prediction = prediction;
+        News = news;
         _models = models;
         _logger = logger;
     }
@@ -28,7 +30,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         ChartViewModel chart,
         ModelStore models,
         ILogger<MainWindowViewModel> logger)
-        : this(stockList, chart, new PredictionPanelViewModel(), models, logger)
+        : this(stockList, chart, new PredictionPanelViewModel(), new NewsSentimentViewModel(), models, logger)
     {
     }
 
@@ -40,6 +42,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public ChartViewModel Chart { get; }
 
     public PredictionPanelViewModel Prediction { get; }
+
+    public NewsSentimentViewModel News { get; }
 
     /// <summary>Her zaman görünür sorumluluk reddi (UI-09).</summary>
     public string Disclaimer => "⚠ Bu uygulama akademik amaçlıdır; tahminler yatırım tavsiyesi değildir.";
@@ -61,6 +65,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         StockList.IsActive = true;
         Chart.IsActive = true;
         Prediction.IsActive = true;
+        News.IsActive = true;
 
         UpdateStatus();
         try
