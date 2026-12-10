@@ -2,6 +2,7 @@ using BorsaTahmin.App.Services;
 using BorsaTahmin.App.ViewModels;
 using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Entities;
+using BorsaTahmin.Core.Models;
 using BorsaTahmin.Core.Options;
 using BorsaTahmin.ML.Assistant;
 using BorsaTahmin.ML.Infrastructure;
@@ -92,7 +93,42 @@ internal static class TestServices
         repository.GetPricesAsync(Arg.Any<string>(), Arg.Any<DateOnly>(), Arg.Any<CancellationToken>())
             .Returns(ci => Task.FromResult<IReadOnlyList<PriceBar>>(
                 bars.Where(b => b.Symbol == ci.ArgAt<string>(0) && b.Date >= ci.ArgAt<DateOnly>(1)).ToList()));
+
+        var news = SampleNews("THYAO");
+        repository.GetRecentNewsAsync(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(ci => Task.FromResult<IReadOnlyList<NewsItem>>(
+                news.Where(n => n.Symbol == ci.ArgAt<string>(0)).ToList()));
+        repository.GetDailySentimentsAsync(Arg.Any<string>(), Arg.Any<DateOnly>(), Arg.Any<CancellationToken>())
+            .Returns(ci => Task.FromResult<IReadOnlyList<DailySentiment>>(ci.ArgAt<string>(0) == "THYAO"
+                ? [new DailySentiment { Symbol = "THYAO", TradingDay = news[0].TradingDay, Score = 0.35, NewsCount = news.Count }]
+                : []));
         return repository;
+    }
+
+    /// <summary>Haber paneli için uydurma ÖRNEK başlıklar (gerçek haber değildir): biri olumlu, biri olumsuz, biri etiketsiz.</summary>
+    public static List<NewsItem> SampleNews(string symbol)
+    {
+        var day = DateOnly.FromDateTime(DateTime.Today);
+        return
+        [
+            new NewsItem
+            {
+                Symbol = symbol, TradingDay = day, PublishedAt = DateTime.Today.AddHours(10), Source = "Örnek",
+                Url = "test:1", Headline = "Örnek başlık: şirket yeni bir sipariş anlaşması duyurdu",
+                PredictedLabel = Sentiment.Pozitif, PPos = 0.82f, PNeg = 0.05f, PNeu = 0.13f,
+            },
+            new NewsItem
+            {
+                Symbol = symbol, TradingDay = day, PublishedAt = DateTime.Today.AddHours(9), Source = "Örnek",
+                Url = "test:2", Headline = "Örnek başlık: çeyrek kârı beklentinin altında kaldı",
+                PredictedLabel = Sentiment.Negatif, PPos = 0.07f, PNeg = 0.71f, PNeu = 0.22f,
+            },
+            new NewsItem
+            {
+                Symbol = symbol, TradingDay = day.AddDays(-1), PublishedAt = DateTime.Today.AddDays(-1), Source = "Örnek",
+                Url = "test:3", Headline = "Örnek başlık: genel kurul toplantı tarihi açıklandı",
+            },
+        ];
     }
 
     public static IUserSettingsStore CreateSettings()
@@ -111,10 +147,13 @@ internal static class TestServices
     }
 
     /// <param name="predictor">Yön tahmini; verilmezse sahte servis (her zaman %50 Yükseliş).</param>
+    /// <param name="sentiment">Duygu modeli; verilmezse sahte servis (her başlığa "Nötr").</param>
     public static MainWindowViewModel CreateMainWindowViewModel(
-        IMarketDataRepository repository, AppOptions options, INetworkStatus? network = null, IDirectionPredictor? predictor = null)
+        IMarketDataRepository repository, AppOptions options, INetworkStatus? network = null,
+        IDirectionPredictor? predictor = null, ISentimentService? sentiment = null)
     {
         predictor ??= new FakeDirectionPredictor();
+        sentiment ??= new FakeSentimentService();
         var messenger = new WeakReferenceMessenger();
         var wrapped = Options.Create(options);
 
@@ -132,6 +171,8 @@ internal static class TestServices
         var prediction = new PredictionPanelViewModel(
             messenger, predictor, repository, models, NullLogger<PredictionPanelViewModel>.Instance);
 
-        return new MainWindowViewModel(stockList, chart, prediction, assistant, alerts, models, errors);
+        var news = new NewsSentimentViewModel(repository, sentiment, messenger, NullLogger<NewsSentimentViewModel>.Instance);
+
+        return new MainWindowViewModel(stockList, chart, prediction, news, assistant, alerts, models, errors);
     }
 }

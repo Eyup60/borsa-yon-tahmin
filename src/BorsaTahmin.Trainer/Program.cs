@@ -6,6 +6,7 @@ using BorsaTahmin.Core.Options;
 using BorsaTahmin.ML.Features;
 using BorsaTahmin.ML.Infrastructure;
 using BorsaTahmin.ML.Prediction;
+using BorsaTahmin.ML.Sentiment;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.ML;
@@ -19,7 +20,7 @@ if (komut is "--help" or "-h")
     return 0;
 }
 
-if (komut != "train-direction")
+if (komut is not ("train-direction" or "train-sentiment"))
 {
     Console.Error.WriteLine($"Bilinmeyen komut: {komut}");
     KullanimYazdir();
@@ -45,6 +46,39 @@ var appOptions = Options.Create(new AppOptions
 
 var ml = new MLContext(seed: 42);
 var modelStore = new ModelStore(ml, appOptions, NullLogger<ModelStore>.Instance);
+
+if (komut == "train-sentiment")
+{
+    Console.WriteLine("=================================================================");
+    Console.WriteLine(" BorsaTahmin.Trainer — Aşama 1 Türkçe Duygu Analizi Model Eğitimi");
+    Console.WriteLine("=================================================================");
+
+    if (string.IsNullOrWhiteSpace(csvYolu))
+    {
+        Console.Error.WriteLine("Hata: train-sentiment komutu için --data <yol.csv> parametresi zorunludur.");
+        KullanimYazdir();
+        return 1;
+    }
+
+    if (!File.Exists(csvYolu))
+    {
+        Console.Error.WriteLine($"Hata: Belirtilen CSV dosyası bulunamadı -> {csvYolu}");
+        return 1;
+    }
+
+    var sentimentService = new SentimentService(modelStore);
+    Console.WriteLine($"Mod      : Etiketli Haber CSV ({csvYolu})");
+
+    var metrik = sentimentService.TrainAndSaveModel(csvYolu);
+    Console.WriteLine($"Model    : {metrik.ModelName}");
+    Console.WriteLine($"Sonuçlar : MacroAccuracy={metrik.Accuracy:P2} | MicroAccuracy={metrik.F1:P2}");
+    Console.WriteLine();
+    Console.WriteLine($"Kaydedilen Model ve Metrikler -> {modelStore.ModelsDirectory}");
+    Console.WriteLine($"  • {ModelStore.SentimentModel}");
+    Console.WriteLine($"  • {ModelStore.SentimentMetrics}");
+    return 0;
+}
+
 var bellekRepo = new BellekMarketRepository();
 var featureBuilder = new FeatureBuilder();
 var predictor = new DirectionPredictor(modelStore, bellekRepo, appOptions, featureBuilder);
@@ -106,10 +140,11 @@ return 0;
 static void KullanimYazdir()
 {
     Console.WriteLine("Kullanım:");
+    Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- train-sentiment --data <yol.csv> [--out <klasor>]");
     Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- train-direction [--data <yol.csv>] [--out <klasor>]");
     Console.WriteLine();
     Console.WriteLine("Seçenekler:");
-    Console.WriteLine("  --data <yol.csv>   Hazır hibrit özellik CSV dosyasından eğitir (verilmezse demo BIST verisi üretir).");
+    Console.WriteLine("  --data <yol.csv>   Etiketli CSV dosyasından eğitir (train-sentiment için zorunludur).");
     Console.WriteLine("  --out <klasor>     Model .zip ve metrik .json dosyalarının yazılacağı klasörü belirler.");
 }
 

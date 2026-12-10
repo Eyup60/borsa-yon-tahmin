@@ -78,6 +78,35 @@
         </Style>
 
         <!-- Henüz yazılmamış paneller için yer tutucu -->
+        <!-- Haber paneli: satır ayırıcısı ve duygu etiketi (Pozitif / Negatif / Nötr) -->
+        <Style Selector="Border.news-row">
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="Padding" Value="2,9" />
+        </Style>
+        <Style Selector="Border.badge">
+            <Setter Property="Background" Value="#2A2C33" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="10,3" />
+        </Style>
+        <Style Selector="Border.badge > TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+        </Style>
+        <Style Selector="Border.badge.pozitif">
+            <Setter Property="Background" Value="#2234D399" />
+        </Style>
+        <Style Selector="Border.badge.pozitif > TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource UpBrush}" />
+        </Style>
+        <Style Selector="Border.badge.negatif">
+            <Setter Property="Background" Value="#26F87171" />
+        </Style>
+        <Style Selector="Border.badge.negatif > TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource DownBrush}" />
+        </Style>
+
         <Style Selector="Border.placeholder">
             <Setter Property="Background" Value="{StaticResource CardBrush}" />
             <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}" />

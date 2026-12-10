@@ -22,6 +22,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         StockListViewModel stockList,
         ChartViewModel chart,
         PredictionPanelViewModel prediction,
+        NewsSentimentViewModel news,
         AssistantViewModel assistant,
         AlertMonitor alerts,
         ModelStore models,
@@ -30,6 +31,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         StockList = stockList;
         Chart = chart;
         Prediction = prediction;
+        News = news;
         Assistant = assistant;
         Alerts = alerts;
         Errors = errors;
@@ -49,6 +51,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     /// <summary>Yön tahmin kartı (UI-06) ve Model Karşılaştırma sayfası (UI-07) — Ali.</summary>
     public PredictionPanelViewModel Prediction { get; }
+
+    /// <summary>Haber başlıkları ve günlük duygu skoru paneli (UI-04, UI-05) — Kadir Efe.</summary>
+    public NewsSentimentViewModel News { get; }
 
     /// <summary>Sağ alttaki yardım asistanı.</summary>
     public AssistantViewModel Assistant { get; }
@@ -80,6 +85,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         StockList.IsActive = true;
         Chart.IsActive = true;
         Prediction.IsActive = true;
+        News.IsActive = true;
 
         var sentiment = _models.HasModel(ModelStore.SentimentModel) ? "yüklü" : "yok";
         var direction = _models.HasModel(ModelStore.DirectionModelB) ? "yüklü" : "yok";
