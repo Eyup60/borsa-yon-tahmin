@@ -3,6 +3,7 @@ using BorsaTahmin.App.Services;
 using BorsaTahmin.App.ViewModels;
 using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Options;
+using BorsaTahmin.Data;
 using BorsaTahmin.ML;
 using BorsaTahmin.ML.Assistant;
 using CommunityToolkit.Mvvm.Messaging;
@@ -36,7 +37,8 @@ public static class AppHost
         var options = section.Get<AppOptions>() ?? new AppOptions();
         builder.Logging.AddProvider(new FileLoggerProvider(Path.Combine(options.ResolveUserDataDirectory(), "logs")));
 
-        // Katman kayıtları. Veri katmanının kaydı (ör. AddBorsaData) da buraya eklenir.
+        // Katman kayıtları
+        builder.Services.AddBorsaData();
         builder.Services.AddBorsaML();
         AddAppServices(builder.Services);
 
@@ -66,8 +68,10 @@ public static class AppHost
         services.AddSingleton<ChartViewModel>();
         services.AddSingleton<PredictionPanelViewModel>();
         services.AddSingleton<NewsSentimentViewModel>();
+        services.AddSingleton<DataSourcesViewModel>();
         services.AddSingleton<AssistantViewModel>();
         services.AddSingleton<MainWindowViewModel>();
         return services;
     }
 }
+
