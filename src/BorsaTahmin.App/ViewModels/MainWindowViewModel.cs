@@ -5,7 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace BorsaTahmin.App.ViewModels;
 
-/// <summary>Ana pencere: panel ViewModel'lerini bir araya getirir (ALT-06). Diğer paneller eklendikçe buraya eklenir.</summary>
+/// <summary>Ana pencere: panel ViewModel'lerini bir araya getirir (ALT-06).</summary>
 public sealed partial class MainWindowViewModel : ObservableObject
 {
     internal static readonly string[] PageTitles = ["Genel Bakış", "Model Karşılaştırma", "Veri Kaynakları"];
@@ -23,6 +23,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         ChartViewModel chart,
         PredictionPanelViewModel prediction,
         NewsSentimentViewModel news,
+        DataSourcesViewModel dataSources,
         AssistantViewModel assistant,
         AlertMonitor alerts,
         ModelStore models,
@@ -32,6 +33,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Chart = chart;
         Prediction = prediction;
         News = news;
+        DataSources = dataSources;
         Assistant = assistant;
         Alerts = alerts;
         Errors = errors;
@@ -55,6 +57,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>Haber başlıkları ve günlük duygu skoru paneli (UI-04, UI-05) — Kadir Efe.</summary>
     public NewsSentimentViewModel News { get; }
 
+    /// <summary>Veri kaynakları ve güncelleme sayfası (UI-01, UI-08) — Alperen.</summary>
+    public DataSourcesViewModel DataSources { get; }
+
     /// <summary>Sağ alttaki yardım asistanı.</summary>
     public AssistantViewModel Assistant { get; }
 
@@ -72,7 +77,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>Alt çubuk: bağlantı ve model durumu (UI-09).</summary>
     public string StatusText => $"{(Errors.IsOffline ? "Çevrimdışı" : "Çevrimiçi")} · {_modelStatus}";
 
-    /// <summary>Çevrimdışıyken üst çubukta görünür (UC-7); çevrimiçiyken null.</summary>
+    /// <summary>Çevrimdışı iken üst çubukta görünür (UC-7); çevrimiçi iken null.</summary>
     public string? OfflineWarning => !Errors.IsOffline
         ? null
         : Chart.Bars.Count > 0
@@ -86,6 +91,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Chart.IsActive = true;
         Prediction.IsActive = true;
         News.IsActive = true;
+        DataSources.IsActive = true;
 
         var sentiment = _models.HasModel(ModelStore.SentimentModel) ? "yüklü" : "yok";
         var direction = _models.HasModel(ModelStore.DirectionModelB) ? "yüklü" : "yok";
@@ -93,15 +99,19 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         Errors.CheckNetwork();
         OnPropertyChanged(nameof(StatusText));
+        await DataSources.LoadAsync();
         await Errors.RunAsync("Başlangıç verileri", StockList.LoadAsync);
     }
 
-    /// <summary>Model Karşılaştırma sayfası açılınca metrikler yeniden okunur (model bu arada eğitilmiş olabilir).</summary>
     partial void OnSelectedPageIndexChanged(int value)
     {
         if (value == 1)
         {
             Prediction.RefreshMetrics();
+        }
+        else if (value == 2)
+        {
+            _ = DataSources.LoadAsync();
         }
     }
 
@@ -114,3 +124,4 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
     }
 }
+
