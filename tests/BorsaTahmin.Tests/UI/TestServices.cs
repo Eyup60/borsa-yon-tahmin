@@ -173,6 +173,9 @@ internal static class TestServices
 
         var news = new NewsSentimentViewModel(repository, sentiment, messenger, NullLogger<NewsSentimentViewModel>.Instance);
 
-        return new MainWindowViewModel(stockList, chart, prediction, news, assistant, alerts, models, errors);
+        var dataSources = new DataSourcesViewModel(
+            messenger, null!, null!, errors, wrapped, NullLogger<DataSourcesViewModel>.Instance);
+
+        return new MainWindowViewModel(stockList, chart, prediction, news, dataSources, assistant, alerts, models, errors);
     }
 }
