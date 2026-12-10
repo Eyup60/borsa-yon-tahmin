@@ -157,8 +157,45 @@
                     <views:PriceChartView Grid.Row="1" DataContext="{Binding Chart}" Margin="0,16,0,16" />
 
                     <Grid Grid.Row="2" ColumnDefinitions="*,340">
-                        <Border Classes="placeholder" Margin="0,0,16,0">
-                            <TextBlock Text="Haberler ve günlük duygu skoru&#10;(UI-04, UI-05 · Kadir Efe)" />
+                        <!-- Haber başlıkları, duygu etiketleri ve günlük duygu skoru (UI-04, UI-05 · Kadir Efe) -->
+                        <Border Classes="card" Padding="16,14" Margin="0,0,16,0">
+                            <DockPanel>
+                                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,0,0,8">
+                                    <StackPanel>
+                                        <TextBlock Text="Haberler ve Duygu" Classes="card-title" />
+                                        <TextBlock Text="{Binding News.StatusMessage}" Classes="muted" FontSize="11" />
+                                    </StackPanel>
+                                    <Border Grid.Column="1" Classes="inset" Padding="10,5" VerticalAlignment="Top">
+                                        <TextBlock Text="{Binding News.DailyScoreSummary}" FontSize="11" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource MintBrush}" />
+                                    </Border>
+                                </Grid>
+                                <Panel>
+                                    <TextBlock IsVisible="{Binding !News.HasNews}" Classes="muted" FontSize="12" TextWrapping="Wrap"
+                                               TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="380"
+                                               Text="Veriler güncellenince seçili hissenin haber başlıkları burada duygu etiketleriyle listelenir." />
+                                    <ScrollViewer IsVisible="{Binding News.HasNews}">
+                                        <ItemsControl ItemsSource="{Binding News.NewsItems}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:NewsHeadlineItemViewModel">
+                                                    <Border Classes="news-row">
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                                            <StackPanel Spacing="3">
+                                                                <TextBlock Text="{Binding Headline}" TextWrapping="Wrap" FontSize="13" />
+                                                                <TextBlock Text="{Binding MetaText}" Classes="muted" FontSize="11" />
+                                                            </StackPanel>
+                                                            <Border Grid.Column="1" Classes="badge" VerticalAlignment="Center"
+                                                                    Classes.pozitif="{Binding IsPositive}" Classes.negatif="{Binding IsNegative}">
+                                                                <TextBlock Text="{Binding BadgeText}" />
+                                                            </Border>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Panel>
+                            </DockPanel>
                         </Border>
                         <!-- Ertesi gün yön tahmini ve Model A / B özeti (UI-06 · Ali) -->
                         <Border Grid.Column="1" Classes="card" Padding="16,14">

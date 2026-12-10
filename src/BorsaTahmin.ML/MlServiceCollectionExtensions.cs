@@ -2,6 +2,7 @@ using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.ML.Features;
 using BorsaTahmin.ML.Infrastructure;
 using BorsaTahmin.ML.Prediction;
+using BorsaTahmin.ML.Sentiment;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.ML;
 
@@ -14,6 +15,8 @@ public static class MlServiceCollectionExtensions
     {
         services.AddSingleton(_ => new MLContext(seed: 42));
         services.AddSingleton<ModelStore>();
+        services.AddSingleton<SentimentService>();
+        services.AddSingleton<ISentimentService>(sp => sp.GetRequiredService<SentimentService>());
         services.AddSingleton<TechnicalIndicatorCalculator>();
         services.AddSingleton<SsaTrendCalculator>();
         services.AddSingleton<FeatureBuilder>();
