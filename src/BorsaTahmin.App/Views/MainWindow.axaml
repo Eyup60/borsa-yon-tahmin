@@ -302,10 +302,62 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Veri Kaynakları -->
-                <Border Classes="placeholder">
-                    <TextBlock Text="Verileri güncelleme ve veri kaynakları&#10;(UI-01, UI-08 · Alperen)" />
+                               <!-- Veri Kaynakları (UI-01, UI-08 · Alperen) -->
+                <Border Classes="card" Padding="28,24">
+                    <StackPanel Spacing="18" MaxWidth="820" HorizontalAlignment="Left">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Veri Kaynakları ve Senkronizasyon" Classes="card-title" FontSize="18" />
+                                <TextBlock Text="Yahoo Finance günlük BIST OHLCV fiyatları, Finans RSS ve GDELT haber başlıkları"
+                                           Classes="muted" FontSize="12" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Classes="accent" Content="Verileri Güncelle"
+                                    Command="{Binding DataSources.SyncAllCommand}" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <ProgressBar IsIndeterminate="True" IsVisible="{Binding DataSources.IsSyncing}" MinHeight="3" />
+
+                        <Border Classes="inset" Padding="14,10">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="{Binding DataSources.StatusMessage}" FontSize="13" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding DataSources.LastSummaryText}" Classes="muted" FontSize="12" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Classes="inset" Padding="20,14">
+                            <StackPanel Spacing="10">
+                                <Grid ColumnDefinitions="2*,1.5*,1*,1.5*">
+                                    <TextBlock Text="Kaynak" Classes="muted" FontWeight="SemiBold" />
+                                    <TextBlock Grid.Column="1" Text="Son Başarılı Çekim" Classes="muted" FontWeight="SemiBold" />
+                                    <TextBlock Grid.Column="2" Text="Kayıt" Classes="muted" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                    <TextBlock Grid.Column="3" Text="Durum" Classes="muted" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                </Grid>
+
+                                <ItemsControl ItemsSource="{Binding DataSources.Sources}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:DataSourceStatusItemViewModel">
+                                            <Border BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,10">
+                                                <Grid ColumnDefinitions="2*,1.5*,1*,1.5*">
+                                                    <TextBlock Text="{Binding Source}" FontWeight="SemiBold" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding LastSuccessText}" Classes="muted" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding RecordCountText}" HorizontalAlignment="Right" />
+                                                    <TextBlock Grid.Column="3" Text="{Binding StateText}" HorizontalAlignment="Right"
+                                                               Classes.down="{Binding HasError}" TextTrimming="CharacterEllipsis" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="Yerel SQLite Veritabanı:" Classes="muted" FontSize="12" />
+                            <TextBlock Text="{Binding DataSources.DatabasePathText}" Classes="muted" FontSize="12" />
+                        </StackPanel>
+                    </StackPanel>
                 </Border>
+
             </Carousel>
         </DockPanel>
 
