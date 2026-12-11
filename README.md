@@ -90,14 +90,15 @@ Proje dört modülden oluşur; her ekip üyesi bir modülden sorumludur. Modüll
 | Modül | Sorumlu | Durum |
 |---|---|---|
 | Sistem altyapısı, ana pencere, grafik, hata yönetimi, yardım asistanı, akıllı uyarılar | Eyüp Sansar | ✅ Tamamlandı |
-| Veri toplama, veritabanı, işlem günü hizalama | Alperen Sezen | ⏳ Eklenecek |
+| Veri toplama, veritabanı, işlem günü hizalama | Alperen Sezen | 🟡 İlk sürüm eklendi |
 | Türkçe haberlerde duygu analizi (1. aşama) | Kadir Efe Üçgün | 🟡 İlk sürüm eklendi |
 | Zaman serisi ve yön tahmini, Model A / B (2. aşama) | Ali Aydın | 🟡 İlk sürüm eklendi |
 
-Henüz eklenmemiş modüllerin yerinde şimdilik şunlar görünür:
-- Veri modülü gelene kadar grafik ve listeler **"Henüz veri yok"** gösterir.
-- Haber kaydı olmadığı için haber panelinde başlık listelenmez.
-- Modeller eğitilene kadar tahmin kartında "Model yüklü değil" yazar; alt çubukta modellerin durumu görünür.
+Uygulama ilk açıldığında veritabanı boştur:
+- Fiyatları ve haber başlıklarını çekmek için sol menüden **Veri Kaynakları → Verileri Güncelle** seçilir
+  (internet gerekir). Ardından grafik, hisse listesi ve haber paneli dolar.
+- Modeller eğitilene kadar tahmin kartında "Model yüklü değil" yazar ve haber başlıkları "Nötr" görünür;
+  alt çubukta modellerin durumu görünür.
 
 ### Modelleri eğitmek
 
@@ -185,8 +186,8 @@ dotnet user-secrets set "<AyarAdı>" "<anahtar>" --project src/BorsaTahmin.App
 ## Veri, lisans ve gizlilik
 
 - **Fiyatlar:** Yahoo Finance; yalnızca eğitim amacıyla ve bilgisayarda yerel olarak kullanılır.
-- **Haberler:** GDELT (açık veri), KAP ve finans RSS kaynakları. Haberlerin yalnızca **başlığı, tarihi, kaynağı ve bağlantısı** saklanır; haber metni ve sosyal medya verisi kullanılmaz (KVKK).
-- **Makro veriler:** TCMB EVDS (ücretsiz API anahtarıyla).
+- **Haberler:** Finans RSS kaynakları (BloombergHT, Anadolu Ajansı, Investing) ve GDELT (açık veri). Haberlerin yalnızca **başlığı, tarihi, kaynağı ve bağlantısı** saklanır; haber metni ve sosyal medya verisi kullanılmaz (KVKK).
+- **Makro veriler:** TCMB EVDS (planlanıyor; ücretsiz API anahtarıyla).
 - Uygulama kişisel veri toplamaz ve hesap istemez. Ham veriler ve veritabanı dosyası depoya eklenmez.
 
 ## Proje yapısı
@@ -220,8 +221,14 @@ enjeksiyonu). Bu sayede her ekip üyesi kendi modülünü diğerlerini beklemede
 
 - Hazır paketler dijital olarak imzalı değildir; ilk açılışta işletim sistemi uyarı verebilir (yukarıda anlatıldı).
 - Visual Studio 2022 desteklenmez (.NET 10 gerekir).
-- ML.NET'in `ForecastBySsa` yöntemi Intel MKL kütüphanesine ihtiyaç duyar. Apple Silicon (M serisi) Mac'lerde çalışmaz; Windows'ta sorunsuz çalışır.
+- ML.NET'in `ForecastBySsa` yöntemi Intel MKL kütüphanesine ihtiyaç duyar ve yalnızca Windows'ta ek kurulum olmadan çalışır.
+  Apple Silicon (M serisi) Mac'lerde ve Linux'ta yerine eşdeğer bir C# uygulaması devreye girer; trend değerleri küçük
+  farklılıklar gösterebilir.
 - Uyarılardaki işlem günü hesabında hafta sonları atlanır, resmî tatiller dikkate alınmaz.
+- Haber kaynakları yalnızca son haberleri verir; geçmiş haberler, veriler düzenli güncellendikçe birikir.
+- GDELT kısa sürede çok istek alınca geçici olarak yanıt vermeyebilir (HTTP 429); bu durumda haberler yalnızca
+  RSS kaynaklarından gelir.
+- KAP ve TCMB EVDS kaynakları henüz eklenmedi.
 
 ## Ekip için çalışma kuralları
 
