@@ -1,6 +1,11 @@
+using System.Globalization;
 using BorsaTahmin.App.Services;
 using BorsaTahmin.Core.Exceptions;
+using BorsaTahmin.Core.Models;
+using BorsaTahmin.ML.Infrastructure;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Microsoft.ML;
 
 namespace BorsaTahmin.Tests.UI;
 
@@ -71,6 +76,24 @@ public sealed class ErrorHandlingTests
         Assert.Contains("Duygu modeli: yok · Yön modeli: yok", viewModel.StatusText);
         Assert.Equal("Tahmin: model bulunamadı — Trainer'ı çalıştırın.", viewModel.Errors.Message);
         Assert.False(viewModel.Errors.IsOffline);
+    }
+
+    /// <summary>Model eğitilmişse alt çubuk, Trainer'ın metrik dosyasındaki eğitim tarihini sürüm olarak gösterir (UI-09).</summary>
+    [Fact]
+    public async Task ModelVarsa_AltCubukEgitimTarihiniGosterir()
+    {
+        var options = TestServices.CreateOptions();
+        var store = new ModelStore(new MLContext(seed: 42), Options.Create(options), NullLogger<ModelStore>.Instance);
+        Directory.CreateDirectory(store.ModelsDirectory);
+        await File.WriteAllTextAsync(Path.Combine(store.ModelsDirectory, ModelStore.DirectionModelB), "", Ct);
+        var trainedAt = new DateTime(2026, 12, 12, 11, 30, 0, DateTimeKind.Utc);
+        store.WriteMetrics(ModelStore.DirectionMetrics, [new ModelMetrics(ModelNames.B, trainedAt, 0.55, 0.5, 0.6)]);
+
+        var viewModel = TestServices.CreateMainWindowViewModel(new EmptyMarketDataRepository(), options);
+        await viewModel.InitializeAsync();
+
+        var expected = trainedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm", CultureInfo.GetCultureInfo("tr-TR"));
+        Assert.Contains($"Duygu modeli: yok · Yön modeli: {expected} sürümü", viewModel.StatusText);
     }
 
     [Theory]

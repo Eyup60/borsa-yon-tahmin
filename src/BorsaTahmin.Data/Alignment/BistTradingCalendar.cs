@@ -77,12 +77,13 @@ public static class BistTradingCalendar
     /// <summary>
     /// Türkiye saatiyle (UTC+3) verilen yayın zamanını etki ettiği BIST işlem gününe hizalar.
     /// </summary>
-    public static DateOnly AlignNewsPublishTime(DateTime publishTimeTr)
+    /// <param name="cutoff">Kesim saati; verilmezse 18:00 (ayar: AppOptions.NewsCutoffTime).</param>
+    public static DateOnly AlignNewsPublishTime(DateTime publishTimeTr, TimeOnly? cutoff = null)
     {
         var day = DateOnly.FromDateTime(publishTimeTr);
         var time = TimeOnly.FromDateTime(publishTimeTr);
 
-        if (time >= MarketCloseCutOff)
+        if (time >= (cutoff ?? MarketCloseCutOff))
         {
             day = day.AddDays(1);
         }

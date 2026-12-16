@@ -6,7 +6,7 @@
 > ⚠ Bu bir akademik çalışmadır. Uygulamanın tahminleri **yatırım tavsiyesi değildir**.
 
 ![Uygulamanın ana penceresi](assets/ana-pencere.png)
-<sub>Ana pencere. Ekran görüntüsündeki fiyatlar gerçek değil, test için üretilmiş örnek verilerdir.</sub>
+<sub>Ana pencere. Fiyatlar ve haber başlıkları gerçek değil, test için üretilmiş örnek verilerdir; modeller henüz eğitilmediği için tahmin kartı boştur.</sub>
 
 ---
 
@@ -172,7 +172,7 @@ JetBrains Rider kullanıyorsanız `BorsaTahmin.sln`'yi açıp **BorsaTahmin.App*
 
 | Ne | Nerede |
 |---|---|
-| Takip edilen hisseler, uyarı eşikleri | `src/BorsaTahmin.App/appsettings.json` |
+| Takip edilen hisseler, uyarı eşikleri, haber kesim saati (18:00), RSS adresleri, model klasörü | `src/BorsaTahmin.App/appsettings.json` |
 | Veritabanı, eğitilmiş modeller, günlükler | Windows: `%LOCALAPPDATA%\BorsaTahmin\` · macOS: `~/Library/Application Support/BorsaTahmin/` |
 | Günlük (log) dosyaları | Yukarıdaki klasörde `logs/borsatahmin-yyyyMMdd.log`; 14 günden eskileri silinir |
 
@@ -207,6 +207,11 @@ assets/                 README görselleri
 
 Modüller birbirine doğrudan değil, `BorsaTahmin.Core`'daki ortak arayüzler üzerinden bağlanır (bağımlılık
 enjeksiyonu). Bu sayede her ekip üyesi kendi modülünü diğerlerini beklemeden geliştirebilir.
+
+**ViewModel'lerin yaşam süresi:** ViewModel'ler tek örnek (singleton) olarak kaydedilir. Uygulamada tek bir ana
+pencere vardır ve paneller birbirine `WeakReferenceMessenger` mesajlarıyla bağlıdır; her çağrıda yeni bir ViewModel
+oluşturmak (transient) mesaj aboneliklerini çoğaltır ve seçili hisse, grafik aralığı gibi panel durumlarını kaybettirirdi.
+Veritabanı bağlamı ise her işlemde `IDbContextFactory` ile kısa ömürlü oluşturulur.
 
 ## Kullanılan teknolojiler
 
