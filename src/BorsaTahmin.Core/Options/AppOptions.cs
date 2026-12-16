@@ -18,6 +18,17 @@ public sealed class AppOptions
     /// <summary>Akıllı uyarıların eşikleri.</summary>
     public AlertOptions Alerts { get; set; } = new();
 
+    /// <summary>
+    /// Haber kesim saati (Türkiye saati): bu saatte ve sonrasında yayımlanan haber bir sonraki işlem gününe sayılır (VR-07).
+    /// </summary>
+    public TimeOnly NewsCutoffTime { get; set; } = new(18, 0);
+
+    /// <summary>Haber çekilen finans RSS akışları (VR-04). Boşsa veri katmanının varsayılan listesi kullanılır.</summary>
+    public List<NewsFeedOption> RssFeeds { get; set; } = [];
+
+    /// <summary>Eğitilmiş model dosyalarının (.zip) ve metriklerinin klasörü. Boşsa veri klasörünün altındaki models/.</summary>
+    public string? ModelsDirectory { get; set; }
+
     public string ResolveUserDataDirectory() =>
         string.IsNullOrWhiteSpace(UserDataDirectory)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BorsaTahmin")
@@ -25,7 +36,18 @@ public sealed class AppOptions
 
     public string ResolveDatabasePath() => Path.Combine(ResolveUserDataDirectory(), DatabaseFileName);
 
-    public string ResolveModelsDirectory() => Path.Combine(ResolveUserDataDirectory(), "models");
+    public string ResolveModelsDirectory() =>
+        string.IsNullOrWhiteSpace(ModelsDirectory)
+            ? Path.Combine(ResolveUserDataDirectory(), "models")
+            : ModelsDirectory;
+}
+
+/// <summary>Bir RSS haber akışı: arayüzde ve veritabanında görünen kaynak adı ve adresi.</summary>
+public sealed class NewsFeedOption
+{
+    public string Name { get; set; } = "";
+
+    public string Url { get; set; } = "";
 }
 
 /// <summary>Takip edilen bir hisse veya endeks.</summary>

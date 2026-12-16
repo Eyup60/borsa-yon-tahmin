@@ -23,7 +23,8 @@ public sealed class GdeltNewsProvider(
 
     public string SourceName => "GDELT";
 
-    public DateOnly AlignTradingDay(DateTime publishTime) => BistTradingCalendar.AlignNewsPublishTime(publishTime);
+    public DateOnly AlignTradingDay(DateTime publishTime) =>
+        BistTradingCalendar.AlignNewsPublishTime(publishTime, options.Value.NewsCutoffTime);
 
     public async Task<IReadOnlyList<NewsItem>> FetchNewsAsync(string symbol, CancellationToken ct = default)
     {

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using BorsaTahmin.App.Services;
 using BorsaTahmin.ML.Infrastructure;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -9,6 +10,8 @@ namespace BorsaTahmin.App.ViewModels;
 public sealed partial class MainWindowViewModel : ObservableObject
 {
     internal static readonly string[] PageTitles = ["Genel Bakış", "Model Karşılaştırma", "Veri Kaynakları"];
+
+    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
     private readonly ModelStore _models;
     private string _modelStatus = "";
@@ -93,21 +96,44 @@ public sealed partial class MainWindowViewModel : ObservableObject
         News.IsActive = true;
         DataSources.IsActive = true;
 
-        var sentiment = _models.HasModel(ModelStore.SentimentModel) ? "yüklü" : "yok";
-        var direction = _models.HasModel(ModelStore.DirectionModelB) ? "yüklü" : "yok";
-        _modelStatus = $"Duygu modeli: {sentiment} · Yön modeli: {direction}";
+        UpdateModelStatus();
 
         Errors.CheckNetwork();
-        OnPropertyChanged(nameof(StatusText));
         await DataSources.LoadAsync();
         await Errors.RunAsync("Başlangıç verileri", StockList.LoadAsync);
+    }
+
+    /// <summary>
+    /// Alt çubuktaki model durumu (UI-09). Modelin sürümü, Trainer'ın metrik dosyasına yazdığı eğitim tarihidir;
+    /// metrik dosyası yoksa yalnızca "yüklü" yazılır.
+    /// </summary>
+    private void UpdateModelStatus()
+    {
+        _modelStatus = $"Duygu modeli: {DescribeModel(ModelStore.SentimentModel, ModelStore.SentimentMetrics)} · " +
+                       $"Yön modeli: {DescribeModel(ModelStore.DirectionModelB, ModelStore.DirectionMetrics)}";
+        OnPropertyChanged(nameof(StatusText));
+    }
+
+    private string DescribeModel(string modelFile, string metricsFile)
+    {
+        if (!_models.HasModel(modelFile))
+        {
+            return "yok";
+        }
+
+        var trainedAt = _models.ReadMetrics(metricsFile).Select(m => m.TrainedAt).DefaultIfEmpty().Max();
+        return trainedAt == default
+            ? "yüklü"
+            : $"{trainedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm", Turkish)} sürümü";
     }
 
     partial void OnSelectedPageIndexChanged(int value)
     {
         if (value == 1)
         {
+            // Model bu arada Trainer ile yeniden eğitilmiş olabilir.
             Prediction.RefreshMetrics();
+            UpdateModelStatus();
         }
         else if (value == 2)
         {

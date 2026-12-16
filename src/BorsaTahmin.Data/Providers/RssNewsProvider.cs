@@ -22,7 +22,7 @@ public sealed partial class RssNewsProvider(
     IOptions<AppOptions> options,
     ILogger<RssNewsProvider> logger) : INewsProvider
 {
-    private static readonly (string Name, string Url)[] Feeds =
+    private static readonly (string Name, string Url)[] DefaultFeeds =
     [
         ("BloombergHT", "https://www.bloomberght.com/rss"),
         ("Anadolu Ajansı Ekonomi", "https://www.aa.com.tr/tr/rss/default?cat=ekonomi"),
@@ -34,14 +34,22 @@ public sealed partial class RssNewsProvider(
 
     public string SourceName => "Finans RSS";
 
-    public DateOnly AlignTradingDay(DateTime publishTime) => BistTradingCalendar.AlignNewsPublishTime(publishTime);
+    public DateOnly AlignTradingDay(DateTime publishTime) =>
+        BistTradingCalendar.AlignNewsPublishTime(publishTime, options.Value.NewsCutoffTime);
+
+    /// <summary>Akışlar appsettings.json'dan okunur (ALT-08); ayar boşsa varsayılan liste kullanılır.</summary>
+    private (string Name, string Url)[] Feeds =>
+        options.Value.RssFeeds is { Count: > 0 } configured
+            ? configured.Where(f => !string.IsNullOrWhiteSpace(f.Url)).Select(f => (f.Name, f.Url)).ToArray()
+            : DefaultFeeds;
 
     public async Task<IReadOnlyList<NewsItem>> FetchNewsAsync(string symbol, CancellationToken ct = default)
     {
         var results = new List<NewsItem>();
         int failedFeeds = 0;
+        var feeds = Feeds;
 
-        foreach (var (feedName, feedUrl) in Feeds)
+        foreach (var (feedName, feedUrl) in feeds)
         {
             try
             {
@@ -110,7 +118,7 @@ public sealed partial class RssNewsProvider(
             }
         }
 
-        if (failedFeeds == Feeds.Length)
+        if (failedFeeds == feeds.Length)
         {
             throw new DataSourceException(SourceName, "Hiçbir finans RSS akışına erişilemedi.");
         }
