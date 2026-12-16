@@ -20,6 +20,9 @@ public static class MlServiceCollectionExtensions
         services.AddSingleton<TechnicalIndicatorCalculator>();
         services.AddSingleton<SsaTrendCalculator>();
         services.AddSingleton<FeatureBuilder>();
+        services.AddSingleton<IFeatureBuilder>(sp => sp.GetRequiredService<FeatureBuilder>());
+        services.AddSingleton<IDirectionModelStrategy, PriceOnlyDirectionStrategy>();
+        services.AddSingleton<IDirectionModelStrategy, HybridDirectionStrategy>();
         services.AddSingleton<IDirectionPredictor, DirectionPredictor>();
         return services;
     }

@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using BorsaTahmin.App.Messages;
 using BorsaTahmin.Core.Abstractions;
@@ -10,6 +11,14 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BorsaTahmin.App.ViewModels;
+
+public sealed record HisseKarsilastirmaItemViewModel(
+    string Sembol,
+    string OrnekText,
+    string ModelAText,
+    string ModelBText,
+    string FarkText,
+    bool IsPositiveGain);
 
 /// <summary>
 /// Sağ panel yön tahmin kartı (UI-06) ve Model A / Model B karşılaştırma sekmesi (UI-07).
@@ -93,6 +102,15 @@ public sealed partial class PredictionPanelViewModel
     private string _trainedAtText = "Henüz eğitilmedi";
 
     [ObservableProperty]
+    private string _testPeriodText = "Test dönemi bilgisi henüz yok";
+
+    [ObservableProperty]
+    private string _majorityBaselineText = "—";
+
+    [ObservableProperty]
+    private string _yesterdayBaselineText = "—";
+
+    [ObservableProperty]
     private string _modelAAccuracyText = "—";
 
     [ObservableProperty]
@@ -119,6 +137,11 @@ public sealed partial class PredictionPanelViewModel
     [ObservableProperty]
     private string _sentimentGainAucText = "—";
 
+    [ObservableProperty]
+    private bool _hasStockBreakdown;
+
+    public ObservableCollection<HisseKarsilastirmaItemViewModel> StockRows { get; } = [];
+
     public async void Receive(SelectedStockChangedMessage message) => await PredictForSymbolAsync(message.Symbol);
 
     public async void Receive(DataRefreshedMessage message)
@@ -141,20 +164,71 @@ public sealed partial class PredictionPanelViewModel
         if (_modelStore is null)
             return;
 
+        var report = _modelStore.ReadComparisonReport();
         var metrics = _modelStore.ReadMetrics(ModelStore.DirectionMetrics);
-        var modelA = metrics.FirstOrDefault(m => string.Equals(m.ModelName, ModelNames.A, StringComparison.OrdinalIgnoreCase));
-        var modelB = metrics.FirstOrDefault(m => string.Equals(m.ModelName, ModelNames.B, StringComparison.OrdinalIgnoreCase));
+        var modelA = report?.ModelAMetrik
+            ?? metrics.FirstOrDefault(m => string.Equals(m.ModelName, ModelNames.A, StringComparison.OrdinalIgnoreCase));
+        var modelB = report?.ModelBMetrik
+            ?? metrics.FirstOrDefault(m => string.Equals(m.ModelName, ModelNames.B, StringComparison.OrdinalIgnoreCase));
 
         if (modelA is null && modelB is null)
         {
             HasMetrics = false;
+            HasStockBreakdown = false;
+            StockRows.Clear();
             TrainedAtText = "Metrik bulunamadı (Trainer ile eğitin)";
+            TestPeriodText = "Test dönemi bilgisi henüz yok";
             return;
         }
 
         HasMetrics = true;
         var sonEgitim = (modelB ?? modelA)!.TrainedAt.ToLocalTime();
         TrainedAtText = sonEgitim.ToString("dd.MM.yyyy HH:mm", Turkish);
+
+        if (report is not null)
+        {
+            MajorityBaselineText = report.CogunlukSinifiBaselineAccuracy.ToString("P2", Turkish);
+            YesterdayBaselineText = report.DunkuYonBaselineAccuracy.ToString("P2", Turkish);
+
+            if (report.TestBaslangicTarihi.HasValue && report.TestBitisTarihi.HasValue)
+            {
+                TestPeriodText = $"{report.TestBaslangicTarihi.Value.ToString("dd.MM.yyyy", Turkish)} – {report.TestBitisTarihi.Value.ToString("dd.MM.yyyy", Turkish)} ({report.TestSayisi} test satırı)";
+            }
+            else
+            {
+                TestPeriodText = $"Zaman sıralı %70 / %15 / %15 bölmesi ({report.TestSayisi} test satırı)";
+            }
+
+            StockRows.Clear();
+            if (report.HisseBazliSonuclar is { Count: > 0 })
+            {
+                foreach (var h in report.HisseBazliSonuclar)
+                {
+                    double fark = h.DuyguKatkisi;
+                    StockRows.Add(new HisseKarsilastirmaItemViewModel(
+                        Sembol: h.Sembol,
+                        OrnekText: h.TestOrnekSayisi.ToString(Turkish),
+                        ModelAText: h.ModelAAccuracy.ToString("P2", Turkish),
+                        ModelBText: h.ModelBAccuracy.ToString("P2", Turkish),
+                        FarkText: $"{(fark >= 0 ? "+" : "")}{fark.ToString("P2", Turkish)}",
+                        IsPositiveGain: fark >= 0));
+                }
+
+                HasStockBreakdown = true;
+            }
+            else
+            {
+                HasStockBreakdown = false;
+            }
+        }
+        else
+        {
+            MajorityBaselineText = "—";
+            YesterdayBaselineText = "—";
+            TestPeriodText = "Zaman sıralı %70 eğitim / %15 doğrulama / %15 test bölmesi";
+            HasStockBreakdown = false;
+            StockRows.Clear();
+        }
 
         if (modelA is not null)
         {
@@ -212,9 +286,9 @@ public sealed partial class PredictionPanelViewModel
             }
 
             var referansTarih = bars[^1].Date;
-            TargetDateText = $"{referansTarih.ToString("dd.MM.yyyy", Turkish)} kapanışı sonrası";
-
             var sonucB = await _predictor.PredictNextDayAsync(symbol, referansTarih, ModelNames.B, ct);
+            TargetDateText = $"Hedef işlem günü: {sonucB.ForDate.ToString("dd.MM.yyyy", Turkish)}";
+
             ModelBDirection = sonucB.Direction;
             ModelBDirectionText = FormatYon(sonucB.Direction);
             ModelBProbabilityText = sonucB.Probability.ToString("P1", Turkish);
@@ -233,7 +307,7 @@ public sealed partial class PredictionPanelViewModel
                 ModelAProbabilityText = "—";
             }
 
-            StatusMessage = "Model B (fiyat + haber duygusu) aktif tahmin olarak gösteriliyor.";
+            StatusMessage = "Model B tahmini üretildi ve veritabanına kaydedildi.";
         }
         catch (Exception ex)
         {

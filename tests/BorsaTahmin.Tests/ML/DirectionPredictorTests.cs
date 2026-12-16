@@ -40,8 +40,14 @@ public sealed class DirectionPredictorTests : IDisposable
 
     public void Dispose()
     {
-        if (Directory.Exists(_geciciKlasor))
-            Directory.Delete(_geciciKlasor, recursive: true);
+        try
+        {
+            if (Directory.Exists(_geciciKlasor))
+                Directory.Delete(_geciciKlasor, recursive: true);
+        }
+        catch
+        {
+        }
     }
 
     [Fact]
@@ -64,6 +70,12 @@ public sealed class DirectionPredictorTests : IDisposable
         Assert.Equal(70, sonuc.EgitimSayisi);
         Assert.Equal(15, sonuc.DogrulamaSayisi);
         Assert.Equal(15, sonuc.TestSayisi);
+        Assert.NotNull(sonuc.TestBaslangicTarihi);
+        Assert.NotNull(sonuc.TestBitisTarihi);
+        Assert.NotNull(sonuc.HisseBazliSonuclar);
+        Assert.NotEmpty(sonuc.HisseBazliSonuclar!);
+        Assert.NotNull(sonuc.WalkForward);
+        Assert.Equal(4, sonuc.WalkForward!.Katlar.Count);
     }
 
     [Fact]
@@ -80,7 +92,7 @@ public sealed class DirectionPredictorTests : IDisposable
     }
 
     [Fact]
-    public async Task EgitimVePredictNextDayAsync_UcUcaTutarliTahminUretmeli()
+    public async Task EgitimVePredictNextDayAsync_UcUcaTutarliTahminUretmeliVeKaydetmeli()
     {
         var predictor = new DirectionPredictor(_modelStore, _repository, _options);
         var egitimVerisi = SentetikOzellikUret(120);
@@ -90,7 +102,7 @@ public sealed class DirectionPredictorTests : IDisposable
         Assert.True(_modelStore.HasModel(ModelStore.DirectionModelB));
         Assert.Equal(2, _modelStore.ReadMetrics(ModelStore.DirectionMetrics).Count);
 
-        // Repository içine 45 günlük fiyat ve yüksek pozitif duygu koy
+        // 2025-01-01 + 44 gün = 2025-02-14 (Cuma) -> Ertesi işlem günü 2025-02-17 (Pazartesi) olmalı
         var baslangic = new DateOnly(2025, 1, 1);
         var fiyatlar = Enumerable.Range(0, 45)
             .Select(i => new PriceBar
@@ -106,20 +118,27 @@ public sealed class DirectionPredictorTests : IDisposable
             })
             .ToList();
 
-        var hedefTarih = fiyatlar[^1].Date;
+        var cumaTarihi = fiyatlar[^1].Date;
+        var beklenenPazartesi = new DateOnly(2025, 2, 17);
+
         _repository.Fiyatlar["THYAO"] = fiyatlar;
         _repository.Duygular["THYAO"] =
         [
-            new DailySentiment { Symbol = "THYAO", TradingDay = hedefTarih, Score = 0.95, NewsCount = 5 }
+            new DailySentiment { Symbol = "THYAO", TradingDay = cumaTarihi, Score = 0.95, NewsCount = 5 }
         ];
 
-        var tahmin = await predictor.PredictNextDayAsync("THYAO", hedefTarih, ModelNames.B);
+        var tahmin = await predictor.PredictNextDayAsync("THYAO", cumaTarihi, ModelNames.B);
 
         Assert.Equal("THYAO", tahmin.Symbol);
-        Assert.Equal(hedefTarih, tahmin.ForDate);
+        Assert.Equal(beklenenPazartesi, tahmin.ForDate);
         Assert.Equal(ModelNames.B, tahmin.ModelName);
         Assert.Equal(Direction.Yukselis, tahmin.Direction);
         Assert.InRange(tahmin.Probability, 0.5f, 1.0f);
+
+        // Predictions tablosuna kaydedildiğini doğrula (ZS-06)
+        Assert.Single(_repository.KaydedilenTahminler);
+        Assert.Equal(beklenenPazartesi, _repository.KaydedilenTahminler[0].ForDate);
+        Assert.Equal(ModelNames.B, _repository.KaydedilenTahminler[0].ModelName);
     }
 
     private static List<HibritOzellikSatiri> SentetikOzellikUret(int gunSayisi)
@@ -151,6 +170,7 @@ public sealed class DirectionPredictorTests : IDisposable
                 SsaTrend = (float)(rng.NextDouble() * 0.02 - 0.01),
                 Xu100Getiri = (float)(rng.NextDouble() * 0.03 - 0.015),
                 GunlukDuyguSkoru = duygu,
+                HaberSayisi = yukselis ? 5f : 2f,
                 ErtesiGunYukselis = yukselis
             });
         }
@@ -162,6 +182,7 @@ public sealed class DirectionPredictorTests : IDisposable
     {
         public Dictionary<string, IReadOnlyList<PriceBar>> Fiyatlar { get; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, IReadOnlyList<DailySentiment>> Duygular { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public List<BorsaTahmin.Core.Entities.Prediction> KaydedilenTahminler { get; } = [];
 
         public Task<IReadOnlyList<PriceBar>> GetPricesAsync(string symbol, DateOnly from, CancellationToken ct = default)
         {
@@ -177,6 +198,12 @@ public sealed class DirectionPredictorTests : IDisposable
                 return Task.FromResult<IReadOnlyList<DailySentiment>>([]);
 
             return Task.FromResult<IReadOnlyList<DailySentiment>>(liste.Where(x => x.TradingDay >= from).ToList());
+        }
+
+        public Task SavePredictionAsync(BorsaTahmin.Core.Entities.Prediction prediction, CancellationToken ct = default)
+        {
+            KaydedilenTahminler.Add(prediction);
+            return Task.CompletedTask;
         }
     }
 }

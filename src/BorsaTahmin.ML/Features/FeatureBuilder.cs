@@ -18,14 +18,33 @@ public sealed class HibritOzellikSatiri
     public float SsaTrend { get; init; }
     public float Xu100Getiri { get; init; }
     public float GunlukDuyguSkoru { get; init; }
+    /// <summary>O işlem gününe hizalanmış haber sayısı (N_d) — ZS-03.</summary>
+    public float HaberSayisi { get; init; }
     public bool ErtesiGunYukselis { get; init; }
 }
 
+/// <summary>Hibrit özellik satırı oluşturucu sözleşmesi (ZS-03).</summary>
+public interface IFeatureBuilder
+{
+    List<HibritOzellikSatiri> EgitimSatirlariOlustur(
+        string sembol,
+        IReadOnlyList<PriceBar> fiyatlar,
+        IReadOnlyList<DailySentiment>? duygular = null,
+        IReadOnlyList<PriceBar>? xu100Fiyatlar = null);
+
+    HibritOzellikSatiri? TarihIcinTahminSatiriOlustur(
+        string sembol,
+        IReadOnlyList<PriceBar> fiyatlar,
+        DateOnly hedefTarih,
+        IReadOnlyList<DailySentiment>? duygular = null,
+        IReadOnlyList<PriceBar>? xu100Fiyatlar = null);
+}
+
 /// <summary>
-/// Teknik göstergeleri, SSA trendini, XU100 getirisini ve Günlük Duygu Skorunu (DailySentiment)
-/// aynı işlem günü satırında birleştirir.
+/// Teknik göstergeleri, SSA trendini, XU100 getirisini, Günlük Duygu Skorunu (DailySentiment)
+/// ve haber sayısını (N_d) aynı işlem günü satırında birleştirir.
 /// </summary>
-public sealed class FeatureBuilder
+public sealed class FeatureBuilder : IFeatureBuilder
 {
     private readonly TechnicalIndicatorCalculator _teknikHesaplayici;
     private readonly SsaTrendCalculator _ssaHesaplayici;
@@ -46,12 +65,14 @@ public sealed class FeatureBuilder
     {
         var duyguSozluk = (duygular ?? [])
             .GroupBy(d => d.TradingDay)
-            .ToDictionary(g => g.Key, g => (float)g.Last().Score);
+            .ToDictionary(
+                g => g.Key,
+                g => (Skor: (float)g.Last().Score, HaberSayisi: (float)g.Last().NewsCount));
 
-        return EgitimSatirlariOlustur(
+        return EgitimSatirlariOlusturDahili(
             sembol,
             fiyatlar,
-            (_, tarih) => duyguSozluk.GetValueOrDefault(tarih, 0f),
+            (_, tarih) => duyguSozluk.GetValueOrDefault(tarih, (0f, 0f)),
             xu100Fiyatlar);
     }
 
@@ -59,7 +80,18 @@ public sealed class FeatureBuilder
         string sembol,
         IReadOnlyList<PriceBar> fiyatlar,
         Func<string, DateOnly, float> gunlukDuyguGetir,
-        IReadOnlyList<PriceBar>? xu100Fiyatlar = null)
+        IReadOnlyList<PriceBar>? xu100Fiyatlar = null) =>
+        EgitimSatirlariOlusturDahili(
+            sembol,
+            fiyatlar,
+            (s, tarih) => (gunlukDuyguGetir(s, tarih), 0f),
+            xu100Fiyatlar);
+
+    private List<HibritOzellikSatiri> EgitimSatirlariOlusturDahili(
+        string sembol,
+        IReadOnlyList<PriceBar> fiyatlar,
+        Func<string, DateOnly, (float Skor, float HaberSayisi)> gunlukDuyguVeSayiGetir,
+        IReadOnlyList<PriceBar>? xu100Fiyatlar)
     {
         if (fiyatlar is null || fiyatlar.Count < 41)
             return [];
@@ -85,19 +117,15 @@ public sealed class FeatureBuilder
                 continue;
 
             bool ertesiGunYukselis = barlar[indeks + 1].AdjClose > barlar[indeks].AdjClose;
-            float duyguSkoru = gunlukDuyguGetir(sembol, ssa.Tarih);
+            var (duyguSkoru, haberSayisi) = gunlukDuyguVeSayiGetir(sembol, ssa.Tarih);
             xu100Getiriler.TryGetValue(ssa.Tarih, out float xu100Getiri);
 
-            sonuclar.Add(SatirKur(sembol, teknik, ssa.SsaTrend, xu100Getiri, duyguSkoru, ertesiGunYukselis));
+            sonuclar.Add(SatirKur(sembol, teknik, ssa.SsaTrend, xu100Getiri, duyguSkoru, haberSayisi, ertesiGunYukselis));
         }
 
         return sonuclar;
     }
 
-    /// <summary>
-    /// Belirtilen <paramref name="hedefTarih"/> günü için ertesi işlem günü tahmin satırını oluşturur.
-    /// Gelecek tarihli barları dışarıda bırakarak veri sızıntısını önler.
-    /// </summary>
     public HibritOzellikSatiri? TarihIcinTahminSatiriOlustur(
         string sembol,
         IReadOnlyList<PriceBar> fiyatlar,
@@ -107,13 +135,15 @@ public sealed class FeatureBuilder
     {
         var duyguSozluk = (duygular ?? [])
             .GroupBy(d => d.TradingDay)
-            .ToDictionary(g => g.Key, g => (float)g.Last().Score);
+            .ToDictionary(
+                g => g.Key,
+                g => (Skor: (float)g.Last().Score, HaberSayisi: (float)g.Last().NewsCount));
 
-        return TarihIcinTahminSatiriOlustur(
+        return TarihIcinTahminSatiriOlusturDahili(
             sembol,
             fiyatlar,
             hedefTarih,
-            (_, tarih) => duyguSozluk.GetValueOrDefault(tarih, 0f),
+            (_, tarih) => duyguSozluk.GetValueOrDefault(tarih, (0f, 0f)),
             xu100Fiyatlar);
     }
 
@@ -122,7 +152,20 @@ public sealed class FeatureBuilder
         IReadOnlyList<PriceBar> fiyatlar,
         DateOnly hedefTarih,
         Func<string, DateOnly, float> gunlukDuyguGetir,
-        IReadOnlyList<PriceBar>? xu100Fiyatlar = null)
+        IReadOnlyList<PriceBar>? xu100Fiyatlar = null) =>
+        TarihIcinTahminSatiriOlusturDahili(
+            sembol,
+            fiyatlar,
+            hedefTarih,
+            (s, tarih) => (gunlukDuyguGetir(s, tarih), 0f),
+            xu100Fiyatlar);
+
+    private HibritOzellikSatiri? TarihIcinTahminSatiriOlusturDahili(
+        string sembol,
+        IReadOnlyList<PriceBar> fiyatlar,
+        DateOnly hedefTarih,
+        Func<string, DateOnly, (float Skor, float HaberSayisi)> gunlukDuyguVeSayiGetir,
+        IReadOnlyList<PriceBar>? xu100Fiyatlar)
     {
         if (fiyatlar is null)
             return null;
@@ -148,8 +191,8 @@ public sealed class FeatureBuilder
         var xu100Getiriler = Xu100GetiriSozluguOlustur(xu100Filtreli);
         xu100Getiriler.TryGetValue(sonSsa.Tarih, out float xu100Getiri);
 
-        float duyguSkoru = gunlukDuyguGetir(sembol, sonSsa.Tarih);
-        return SatirKur(sembol, sonTeknik, sonSsa.SsaTrend, xu100Getiri, duyguSkoru, ertesiGunYukselis: false);
+        var (duyguSkoru, haberSayisi) = gunlukDuyguVeSayiGetir(sembol, sonSsa.Tarih);
+        return SatirKur(sembol, sonTeknik, sonSsa.SsaTrend, xu100Getiri, duyguSkoru, haberSayisi, ertesiGunYukselis: false);
     }
 
     private static Dictionary<DateOnly, float> Xu100GetiriSozluguOlustur(IReadOnlyList<PriceBar>? xu100Fiyatlar)
@@ -175,6 +218,7 @@ public sealed class FeatureBuilder
         float ssaTrend,
         float xu100Getiri,
         float duyguSkoru,
+        float haberSayisi,
         bool ertesiGunYukselis) => new()
         {
             Sembol = sembol,
@@ -191,6 +235,7 @@ public sealed class FeatureBuilder
             SsaTrend = ssaTrend,
             Xu100Getiri = xu100Getiri,
             GunlukDuyguSkoru = duyguSkoru,
+            HaberSayisi = haberSayisi,
             ErtesiGunYukselis = ertesiGunYukselis
         };
 }

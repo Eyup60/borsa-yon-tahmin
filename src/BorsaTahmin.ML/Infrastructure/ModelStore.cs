@@ -3,6 +3,7 @@ using System.Text.Json;
 using BorsaTahmin.Core.Exceptions;
 using BorsaTahmin.Core.Models;
 using BorsaTahmin.Core.Options;
+using BorsaTahmin.ML.Prediction;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.ML;
@@ -21,6 +22,7 @@ public sealed class ModelStore(MLContext ml, IOptions<AppOptions> options, ILogg
     public const string DirectionModelA = "direction_model_a.zip";
     public const string SentimentMetrics = "sentiment_metrics.json";
     public const string DirectionMetrics = "direction_metrics.json";
+    public const string DirectionComparison = "direction_comparison.json";
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
@@ -119,5 +121,32 @@ public sealed class ModelStore(MLContext ml, IOptions<AppOptions> options, ILogg
     {
         Directory.CreateDirectory(ModelsDirectory);
         File.WriteAllText(Path.Combine(ModelsDirectory, fileName), JsonSerializer.Serialize(metrics.ToList(), JsonOptions));
+    }
+
+    public EgitimKarsilastirmaSonucu? ReadComparisonReport()
+    {
+        var path = FindModelPath(DirectionComparison);
+        if (path is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<EgitimKarsilastirmaSonucu>(File.ReadAllText(path), JsonOptions);
+        }
+        catch (Exception ex) when (ex is JsonException or IOException)
+        {
+            logger.LogWarning(ex, "Karşılaştırma raporu okunamadı: {Path}", path);
+            return null;
+        }
+    }
+
+    public void WriteComparisonReport(EgitimKarsilastirmaSonucu report)
+    {
+        Directory.CreateDirectory(ModelsDirectory);
+        File.WriteAllText(
+            Path.Combine(ModelsDirectory, DirectionComparison),
+            JsonSerializer.Serialize(report, JsonOptions));
     }
 }

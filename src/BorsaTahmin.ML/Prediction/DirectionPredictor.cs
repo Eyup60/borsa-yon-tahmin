@@ -12,37 +12,17 @@ namespace BorsaTahmin.ML.Prediction;
 
 /// <summary>
 /// Aşama 2 Hibrit Yön Tahmin Motoru:
-/// FastTree ile Model A (yalnızca fiyat) ve Model B (fiyat + duygu) modellerini
-/// zaman sıralı %70/%15/%15 bölmeyle eğitir, karşılaştırır ve tahmin üretir.
+/// Strategy deseni (IDirectionModelStrategy) üzerinden Model A ve Model B'yi
+/// zaman sıralı %70/%15/%15 bölmeyle eğitir, %15 doğrulama diliminde hiperparametre
+/// seçimi yapar, Walk-Forward doğrulama çalıştırır ve tahminleri Predictions tablosuna kaydeder.
 /// </summary>
 public sealed class DirectionPredictor : IDirectionPredictor
 {
-    private static readonly string[] ModelAOzellikleri =
-    [
-        "SembolEncoded",
-        nameof(ModelGirdiSatiri.GunlukGetiri),
-        nameof(ModelGirdiSatiri.GetiriGecikme1),
-        nameof(ModelGirdiSatiri.GetiriGecikme2),
-        nameof(ModelGirdiSatiri.GetiriGecikme3),
-        nameof(ModelGirdiSatiri.GetiriGecikme4),
-        nameof(ModelGirdiSatiri.Sma5Sma20Orani),
-        nameof(ModelGirdiSatiri.Rsi14),
-        nameof(ModelGirdiSatiri.Volatilite5),
-        nameof(ModelGirdiSatiri.HacimOrani20),
-        nameof(ModelGirdiSatiri.SsaTrend),
-        nameof(ModelGirdiSatiri.Xu100Getiri)
-    ];
-
-    private static readonly string[] ModelBOzellikleri =
-    [
-        .. ModelAOzellikleri,
-        nameof(ModelGirdiSatiri.GunlukDuyguSkoru)
-    ];
-
     private readonly ModelStore _modelStore;
     private readonly IMarketDataRepository _repository;
     private readonly AppOptions _options;
-    private readonly FeatureBuilder _featureBuilder;
+    private readonly IFeatureBuilder _featureBuilder;
+    private readonly Dictionary<string, IDirectionModelStrategy> _strategies;
     private readonly int _numberOfLeaves;
     private readonly int _numberOfTrees;
     private readonly int _minExampleCountPerLeaf;
@@ -51,7 +31,8 @@ public sealed class DirectionPredictor : IDirectionPredictor
         ModelStore modelStore,
         IMarketDataRepository repository,
         IOptions<AppOptions> options,
-        FeatureBuilder? featureBuilder = null,
+        IFeatureBuilder? featureBuilder = null,
+        IEnumerable<IDirectionModelStrategy>? strategies = null,
         int numberOfLeaves = 20,
         int numberOfTrees = 100,
         int minExampleCountPerLeaf = 5)
@@ -60,6 +41,10 @@ public sealed class DirectionPredictor : IDirectionPredictor
         _repository = repository;
         _options = options.Value;
         _featureBuilder = featureBuilder ?? new FeatureBuilder();
+
+        var stratejiListesi = (strategies ?? [new PriceOnlyDirectionStrategy(), new HybridDirectionStrategy()]).ToList();
+        _strategies = stratejiListesi.ToDictionary(s => s.ModelName, StringComparer.OrdinalIgnoreCase);
+
         _numberOfLeaves = numberOfLeaves;
         _numberOfTrees = numberOfTrees;
         _minExampleCountPerLeaf = minExampleCountPerLeaf;
@@ -79,7 +64,9 @@ public sealed class DirectionPredictor : IDirectionPredictor
     }
 
     /// <summary>
-    /// Hazırlanmış hibrit özellik satırlarından Model A ve Model B'yi eğitip ModelStore'a kaydeder.
+    /// Hazırlanmış hibrit özellik satırlarından stratejileri eğitip ModelStore'a kaydeder.
+    /// %70 eğitim diliminde eğitir, %15 doğrulama diliminde en iyi hiperparametreyi seçer
+    /// ve %15 test diliminde nihai metrikleri hesaplar (ZS-05, ZS-07, ZS-08).
     /// </summary>
     public EgitimKarsilastirmaSonucu EgitKaydetVeKarsilastir(IReadOnlyList<HibritOzellikSatiri> satirlar)
     {
@@ -95,27 +82,38 @@ public sealed class DirectionPredictor : IDirectionPredictor
         if (egitimSayisi < 10 || testSayisi < 5)
             throw new ArgumentException("Eğitim veya test diliminde yeterli örnek yok.", nameof(satirlar));
 
-        var egitimSatirlari = sirali.Take(egitimSayisi).Select(Donustur).ToList();
-        var testSatirlari = sirali.Skip(egitimSayisi + dogrulamaSayisi).Select(Donustur).ToList();
+        var egitimHam = sirali.Take(egitimSayisi).ToList();
+        var dogrulamaHam = sirali.Skip(egitimSayisi).Take(dogrulamaSayisi).ToList();
+        var testHam = sirali.Skip(egitimSayisi + dogrulamaSayisi).ToList();
+
+        var egitimSatirlari = egitimHam.Select(Donustur).ToList();
+        var dogrulamaSatirlari = dogrulamaHam.Select(Donustur).ToList();
+        var testSatirlari = testHam.Select(Donustur).ToList();
 
         var ml = _modelStore.Context;
         var egitimData = ml.Data.LoadFromEnumerable(egitimSatirlari);
+        var dogrulamaData = dogrulamaSatirlari.Count > 0 ? ml.Data.LoadFromEnumerable(dogrulamaSatirlari) : null;
         var testData = ml.Data.LoadFromEnumerable(testSatirlari);
 
-        var modelA = ModelEgit(ml, egitimData, ModelAOzellikleri);
-        var metrikA = Degerlendir(ml, ModelNames.A, modelA, testData, testSatirlari);
+        var stratejiA = StratejiGetir(ModelNames.A);
+        var stratejiB = StratejiGetir(ModelNames.B);
 
-        var modelB = ModelEgit(ml, egitimData, ModelBOzellikleri);
-        var metrikB = Degerlendir(ml, ModelNames.B, modelB, testData, testSatirlari);
+        var (modelA, dogrulamaAccA) = DogrulamaIleEnIyiModeliSec(ml, stratejiA, egitimData, dogrulamaData, dogrulamaSatirlari);
+        var metrikA = Degerlendir(ml, stratejiA.ModelName, modelA, testData, testSatirlari);
 
-        _modelStore.Save(modelA, egitimData.Schema, ModelStore.DirectionModelA);
-        _modelStore.Save(modelB, egitimData.Schema, ModelStore.DirectionModelB);
+        var (modelB, dogrulamaAccB) = DogrulamaIleEnIyiModeliSec(ml, stratejiB, egitimData, dogrulamaData, dogrulamaSatirlari);
+        var metrikB = Degerlendir(ml, stratejiB.ModelName, modelB, testData, testSatirlari);
+
+        _modelStore.Save(modelA, egitimData.Schema, stratejiA.ModelFileName);
+        _modelStore.Save(modelB, egitimData.Schema, stratejiB.ModelFileName);
         _modelStore.WriteMetrics(ModelStore.DirectionMetrics, [metrikA, metrikB]);
 
         double cogunlukBaseline = HesaplaCogunlukBaseline(egitimSatirlari, testSatirlari);
         double dunkuYonBaseline = HesaplaDunkuYonBaseline(testSatirlari);
+        var hisseBazli = HesaplaHisseBazliSonuclar(ml, modelA, modelB, testHam, testSatirlari);
+        var walkForward = sirali.Count >= 50 ? WalkForwardDogrula(sirali, katSayisi: 4) : null;
 
-        return new EgitimKarsilastirmaSonucu(
+        var rapor = new EgitimKarsilastirmaSonucu(
             ModelAMetrik: metrikA,
             ModelBMetrik: metrikB,
             DuyguKatkisiAccuracy: metrikB.Accuracy - metrikA.Accuracy,
@@ -125,7 +123,65 @@ public sealed class DirectionPredictor : IDirectionPredictor
             DunkuYonBaselineAccuracy: dunkuYonBaseline,
             EgitimSayisi: egitimSayisi,
             DogrulamaSayisi: dogrulamaSayisi,
-            TestSayisi: testSayisi);
+            TestSayisi: testSayisi,
+            TestBaslangicTarihi: testHam[0].Tarih,
+            TestBitisTarihi: testHam[^1].Tarih,
+            DogrulamaAccuracyA: dogrulamaAccA,
+            DogrulamaAccuracyB: dogrulamaAccB,
+            HisseBazliSonuclar: hisseBazli,
+            WalkForward: walkForward);
+
+        _modelStore.WriteComparisonReport(rapor);
+        return rapor;
+    }
+
+    /// <summary>Genişleyen pencere (Walk-Forward) doğrulama çalıştırır (ZS-08).</summary>
+    public WalkForwardSonucu WalkForwardDogrula(IReadOnlyList<HibritOzellikSatiri> satirlar, int katSayisi = 4)
+    {
+        if (satirlar is null || satirlar.Count < 40)
+            throw new ArgumentException("Walk-Forward doğrulama için en az 40 satır gereklidir.", nameof(satirlar));
+
+        var sirali = satirlar.OrderBy(x => x.Tarih).ToList();
+        int parcaBoyutu = sirali.Count / (katSayisi + 1);
+        if (parcaBoyutu < 5)
+            throw new ArgumentException("Kat boyutu çok küçük.", nameof(katSayisi));
+
+        var ml = _modelStore.Context;
+        var stratejiA = StratejiGetir(ModelNames.A);
+        var stratejiB = StratejiGetir(ModelNames.B);
+        var katSonuclari = new List<WalkForwardKatSonucu>(katSayisi);
+
+        for (int kat = 1; kat <= katSayisi; kat++)
+        {
+            int egitimBitisi = kat * parcaBoyutu;
+            int testBitisi = kat == katSayisi ? sirali.Count : (kat + 1) * parcaBoyutu;
+
+            var egitimGirdi = sirali.Take(egitimBitisi).Select(Donustur).ToList();
+            var testDilimi = sirali.Skip(egitimBitisi).Take(testBitisi - egitimBitisi).ToList();
+            var testGirdi = testDilimi.Select(Donustur).ToList();
+
+            var egitimView = ml.Data.LoadFromEnumerable(egitimGirdi);
+            var testView = ml.Data.LoadFromEnumerable(testGirdi);
+
+            var mA = stratejiA.Train(ml, egitimView, _numberOfLeaves, _numberOfTrees, _minExampleCountPerLeaf);
+            var mB = stratejiB.Train(ml, egitimView, _numberOfLeaves, _numberOfTrees, _minExampleCountPerLeaf);
+
+            var metrikA = Degerlendir(ml, stratejiA.ModelName, mA, testView, testGirdi);
+            var metrikB = Degerlendir(ml, stratejiB.ModelName, mB, testView, testGirdi);
+
+            katSonuclari.Add(new WalkForwardKatSonucu(
+                KatNo: kat,
+                BaslangicTarihi: testDilimi[0].Tarih,
+                BitisTarihi: testDilimi[^1].Tarih,
+                TestOrnekSayisi: testDilimi.Count,
+                ModelAAccuracy: metrikA.Accuracy,
+                ModelBAccuracy: metrikB.Accuracy));
+        }
+
+        return new WalkForwardSonucu(
+            Katlar: katSonuclari,
+            OrtalamaModelAAccuracy: katSonuclari.Average(x => x.ModelAAccuracy),
+            OrtalamaModelBAccuracy: katSonuclari.Average(x => x.ModelBAccuracy));
     }
 
     public async Task<DirectionResult> PredictNextDayAsync(
@@ -137,6 +193,8 @@ public sealed class DirectionPredictor : IDirectionPredictor
         var baslangic = date.AddDays(-120);
         var fiyatlar = await _repository.GetPricesAsync(symbol, baslangic, ct);
         var duygular = await _repository.GetDailySentimentsAsync(symbol, baslangic, ct);
+
+        await _repository.UpdateActualDirectionsAsync(symbol, fiyatlar, ct);
 
         IReadOnlyList<PriceBar>? xu100Fiyatlar = null;
         var endeksSembol = _options.Stocks.FirstOrDefault(s => s.IsIndex)?.Symbol ?? "XU100";
@@ -151,32 +209,114 @@ public sealed class DirectionPredictor : IDirectionPredictor
             xu100Fiyatlar)
             ?? throw new InvalidOperationException($"{symbol} için {date:yyyy-MM-dd} tarihinde özellik üretmeye yetecek geçmiş fiyat yok (en az 40 işlem günü gerekir).");
 
-        string dosyaAdi = string.Equals(modelName, ModelNames.A, StringComparison.OrdinalIgnoreCase)
-            ? ModelStore.DirectionModelA
-            : ModelStore.DirectionModelB;
-
+        var strateji = StratejiGetir(modelName);
         var girdi = Donustur(ozellikSatiri);
-        var cikti = _modelStore.Predict<ModelGirdiSatiri, ModelTahminCiktisi>(dosyaAdi, girdi);
+        var cikti = _modelStore.Predict<ModelGirdiSatiri, ModelTahminCiktisi>(strateji.ModelFileName, girdi);
 
         Direction yon = cikti.PredictedLabel ? Direction.Yukselis : Direction.Dusus;
         float olasilik = cikti.PredictedLabel ? cikti.Probability : 1f - cikti.Probability;
 
-        return new DirectionResult(symbol, date, modelName, yon, olasilik);
+        // ZS-06 & UC-3: Hedef tarih girilen gün değil, BIST takvimine göre ertesi işlem günüdür (Cuma -> Pazartesi).
+        var hedefIslemGunu = BistIslemTakvimi.ErtesiIslemGunu(date);
+
+        await _repository.SavePredictionAsync(new BorsaTahmin.Core.Entities.Prediction
+        {
+            Symbol = symbol,
+            ForDate = hedefIslemGunu,
+            ModelName = strateji.ModelName,
+            Direction = yon,
+            Probability = olasilik,
+            CreatedAt = DateTime.UtcNow
+        }, ct);
+
+        return new DirectionResult(symbol, hedefIslemGunu, strateji.ModelName, yon, olasilik);
     }
 
-    private ITransformer ModelEgit(MLContext ml, IDataView egitimData, string[] ozellikSutunlari)
+    private IDirectionModelStrategy StratejiGetir(string modelName)
     {
-        var pipeline = ml.Transforms.Categorical
-            .OneHotEncoding("SembolEncoded", nameof(ModelGirdiSatiri.Sembol))
-            .Append(ml.Transforms.Concatenate("Features", ozellikSutunlari))
-            .Append(ml.BinaryClassification.Trainers.FastTree(
-                labelColumnName: nameof(ModelGirdiSatiri.Label),
-                featureColumnName: "Features",
-                numberOfLeaves: _numberOfLeaves,
-                numberOfTrees: _numberOfTrees,
-                minimumExampleCountPerLeaf: _minExampleCountPerLeaf));
+        if (_strategies.TryGetValue(modelName, out var strateji))
+            return strateji;
 
-        return pipeline.Fit(egitimData);
+        return string.Equals(modelName, ModelNames.A, StringComparison.OrdinalIgnoreCase)
+            ? new PriceOnlyDirectionStrategy()
+            : new HybridDirectionStrategy();
+    }
+
+    private (ITransformer EnIyiModel, double DogrulamaAccuracy) DogrulamaIleEnIyiModeliSec(
+        MLContext ml,
+        IDirectionModelStrategy strateji,
+        IDataView egitimData,
+        IDataView? dogrulamaData,
+        List<ModelGirdiSatiri> dogrulamaSatirlari)
+    {
+        var adaylar = new (int Leaves, int Trees, int MinLeaf)[]
+        {
+            (_numberOfLeaves, _numberOfTrees, _minExampleCountPerLeaf),
+            (Math.Max(8, _numberOfLeaves / 2), Math.Max(50, _numberOfTrees - 30), _minExampleCountPerLeaf),
+            (Math.Min(40, _numberOfLeaves + 10), _numberOfTrees + 40, _minExampleCountPerLeaf)
+        };
+
+        if (dogrulamaData is null || dogrulamaSatirlari.Count < 4)
+        {
+            var varsayilan = strateji.Train(ml, egitimData, _numberOfLeaves, _numberOfTrees, _minExampleCountPerLeaf);
+            return (varsayilan, 0.0);
+        }
+
+        ITransformer? enIyiModel = null;
+        double enIyiSkor = double.NegativeInfinity;
+        double enIyiAccuracy = 0.0;
+
+        foreach (var (leaves, trees, minLeaf) in adaylar.Distinct())
+        {
+            var adayModel = strateji.Train(ml, egitimData, leaves, trees, minLeaf);
+            var valMetrik = Degerlendir(ml, strateji.ModelName, adayModel, dogrulamaData, dogrulamaSatirlari);
+            double bilesikSkor = valMetrik.Accuracy + (0.25 * valMetrik.F1);
+
+            if (bilesikSkor > enIyiSkor)
+            {
+                enIyiSkor = bilesikSkor;
+                enIyiModel = adayModel;
+                enIyiAccuracy = valMetrik.Accuracy;
+            }
+        }
+
+        return (enIyiModel!, enIyiAccuracy);
+    }
+
+    private static List<HisseKarsilastirmaSatiri> HesaplaHisseBazliSonuclar(
+        MLContext ml,
+        ITransformer modelA,
+        ITransformer modelB,
+        List<HibritOzellikSatiri> testHam,
+        List<ModelGirdiSatiri> testGirdiler)
+    {
+        var testView = ml.Data.LoadFromEnumerable(testGirdiler);
+        var tahminlerA = ml.Data.CreateEnumerable<ModelTahminCiktisi>(modelA.Transform(testView), reuseRowObject: false).ToList();
+        var tahminlerB = ml.Data.CreateEnumerable<ModelTahminCiktisi>(modelB.Transform(testView), reuseRowObject: false).ToList();
+
+        return testHam
+            .Select((satir, idx) => (satir.Sembol, Gercek: satir.ErtesiGunYukselis, TahminA: tahminlerA[idx].PredictedLabel, TahminB: tahminlerB[idx].PredictedLabel))
+            .GroupBy(x => x.Sembol, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(g => g.Key)
+            .Select(g =>
+            {
+                int toplam = g.Count();
+                int dogruA = g.Count(x => x.TahminA == x.Gercek);
+                int dogruB = g.Count(x => x.TahminB == x.Gercek);
+
+                int tp = g.Count(x => x.TahminB && x.Gercek);
+                int fp = g.Count(x => x.TahminB && !x.Gercek);
+                int fn = g.Count(x => !x.TahminB && x.Gercek);
+                double f1B = (2 * tp + fp + fn) > 0 ? (2.0 * tp) / (2 * tp + fp + fn) : 0.0;
+
+                return new HisseKarsilastirmaSatiri(
+                    Sembol: g.Key,
+                    TestOrnekSayisi: toplam,
+                    ModelAAccuracy: (double)dogruA / toplam,
+                    ModelBAccuracy: (double)dogruB / toplam,
+                    ModelBF1: f1B);
+            })
+            .ToList();
     }
 
     private static ModelMetrics Degerlendir(
@@ -240,6 +380,7 @@ public sealed class DirectionPredictor : IDirectionPredictor
         SsaTrend = s.SsaTrend,
         Xu100Getiri = s.Xu100Getiri,
         GunlukDuyguSkoru = s.GunlukDuyguSkoru,
+        HaberSayisi = s.HaberSayisi,
         Label = s.ErtesiGunYukselis
     };
 
@@ -259,6 +400,10 @@ public sealed class DirectionPredictor : IDirectionPredictor
             if (p.Length < 15)
                 continue;
 
+            bool haberSayisiVar = p.Length >= 16;
+            float haberSayisi = haberSayisiVar ? float.Parse(p[14], CultureInfo.InvariantCulture) : 0f;
+            string etiketStr = haberSayisiVar ? p[15].Trim() : p[14].Trim();
+
             satirlar.Add(new HibritOzellikSatiri
             {
                 Sembol = p[0].Trim(),
@@ -275,7 +420,8 @@ public sealed class DirectionPredictor : IDirectionPredictor
                 SsaTrend = float.Parse(p[11], CultureInfo.InvariantCulture),
                 Xu100Getiri = float.Parse(p[12], CultureInfo.InvariantCulture),
                 GunlukDuyguSkoru = float.Parse(p[13], CultureInfo.InvariantCulture),
-                ErtesiGunYukselis = p[14].Trim() is "1" or "true" or "True"
+                HaberSayisi = haberSayisi,
+                ErtesiGunYukselis = etiketStr is "1" or "true" or "True"
             });
         }
 

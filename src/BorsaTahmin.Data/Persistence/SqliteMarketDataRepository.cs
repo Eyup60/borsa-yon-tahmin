@@ -1,5 +1,6 @@
 using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Entities;
+using BorsaTahmin.Core.Models;
 using BorsaTahmin.Core.Options;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -76,6 +77,81 @@ public sealed class SqliteMarketDataRepository(
             .OrderByDescending(x => x.PublishedAt)
             .Take(limit)
             .ToListAsync(ct);
+    }
+
+    public async Task SavePredictionAsync(Prediction prediction, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var existing = await db.Predictions.FirstOrDefaultAsync(
+            x => x.Symbol == prediction.Symbol
+                 && x.ForDate == prediction.ForDate
+                 && x.ModelName == prediction.ModelName,
+            ct);
+
+        if (existing is null)
+        {
+            db.Predictions.Add(prediction);
+        }
+        else
+        {
+            existing.Direction = prediction.Direction;
+            existing.Probability = prediction.Probability;
+            existing.CreatedAt = prediction.CreatedAt;
+            if (prediction.ActualDirection.HasValue)
+            {
+                existing.ActualDirection = prediction.ActualDirection;
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<Prediction>> GetPredictionsAsync(string symbol, int limit = 30, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.Predictions
+            .AsNoTracking()
+            .Where(x => x.Symbol == symbol)
+            .OrderByDescending(x => x.ForDate)
+            .Take(limit)
+            .ToListAsync(ct);
+    }
+
+    public async Task UpdateActualDirectionsAsync(string symbol, IReadOnlyList<PriceBar> prices, CancellationToken ct = default)
+    {
+        if (prices.Count < 2)
+        {
+            return;
+        }
+
+        var ordered = prices.OrderBy(x => x.Date).ToList();
+        var actualMap = new Dictionary<DateOnly, Direction>();
+        for (int i = 1; i < ordered.Count; i++)
+        {
+            actualMap[ordered[i].Date] = ordered[i].AdjClose > ordered[i - 1].AdjClose
+                ? Direction.Yukselis
+                : Direction.Dusus;
+        }
+
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var pending = await db.Predictions
+            .Where(x => x.Symbol == symbol && x.ActualDirection == null)
+            .ToListAsync(ct);
+
+        bool changed = false;
+        foreach (var pred in pending)
+        {
+            if (actualMap.TryGetValue(pred.ForDate, out var actual))
+            {
+                pred.ActualDirection = actual;
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            await db.SaveChangesAsync(ct);
+        }
     }
 
     public async Task<DateOnly?> GetLastPriceDateAsync(string symbol, CancellationToken ct = default)
