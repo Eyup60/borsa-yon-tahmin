@@ -29,6 +29,9 @@ public sealed class AppOptions
     /// <summary>Eğitilmiş model dosyalarının (.zip) ve metriklerinin klasörü. Boşsa veri klasörünün altındaki models/.</summary>
     public string? ModelsDirectory { get; set; }
 
+    /// <summary>Açık pencerenin yerel veritabanından kendiliğinden yenilenme aralığı (saniye). 0 kapatır.</summary>
+    public int AutoRefreshSeconds { get; set; } = 60;
+
     public string ResolveUserDataDirectory() =>
         string.IsNullOrWhiteSpace(UserDataDirectory)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BorsaTahmin")
