@@ -18,6 +18,7 @@ public sealed class ModelGirdiSatiri
     public float SsaTrend { get; set; }
     public float Xu100Getiri { get; set; }
     public float GunlukDuyguSkoru { get; set; }
+    public float HaberSayisi { get; set; }
     public bool Label { get; set; }
 }
 
@@ -31,6 +32,32 @@ public sealed class ModelTahminCiktisi
     public float Score { get; set; }
 }
 
+public sealed record HisseKarsilastirmaSatiri(
+    string Sembol,
+    int TestOrnekSayisi,
+    double ModelAAccuracy,
+    double ModelBAccuracy,
+    double ModelBF1)
+{
+    public double DuyguKatkisi => ModelBAccuracy - ModelAAccuracy;
+}
+
+public sealed record WalkForwardKatSonucu(
+    int KatNo,
+    DateOnly BaslangicTarihi,
+    DateOnly BitisTarihi,
+    int TestOrnekSayisi,
+    double ModelAAccuracy,
+    double ModelBAccuracy);
+
+public sealed record WalkForwardSonucu(
+    IReadOnlyList<WalkForwardKatSonucu> Katlar,
+    double OrtalamaModelAAccuracy,
+    double OrtalamaModelBAccuracy)
+{
+    public double OrtalamaDuyguKatkisi => OrtalamaModelBAccuracy - OrtalamaModelAAccuracy;
+}
+
 public sealed record EgitimKarsilastirmaSonucu(
     ModelMetrics ModelAMetrik,
     ModelMetrics ModelBMetrik,
@@ -41,4 +68,10 @@ public sealed record EgitimKarsilastirmaSonucu(
     double DunkuYonBaselineAccuracy,
     int EgitimSayisi,
     int DogrulamaSayisi,
-    int TestSayisi);
+    int TestSayisi,
+    DateOnly? TestBaslangicTarihi = null,
+    DateOnly? TestBitisTarihi = null,
+    double DogrulamaAccuracyA = 0.0,
+    double DogrulamaAccuracyB = 0.0,
+    IReadOnlyList<HisseKarsilastirmaSatiri>? HisseBazliSonuclar = null,
+    WalkForwardSonucu? WalkForward = null);

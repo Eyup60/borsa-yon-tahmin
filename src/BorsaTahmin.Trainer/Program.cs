@@ -1,12 +1,13 @@
-using System.Globalization;
 using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Entities;
 using BorsaTahmin.Core.Models;
 using BorsaTahmin.Core.Options;
+using BorsaTahmin.Data.Persistence;
 using BorsaTahmin.ML.Features;
 using BorsaTahmin.ML.Infrastructure;
 using BorsaTahmin.ML.Prediction;
 using BorsaTahmin.ML.Sentiment;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.ML;
@@ -28,11 +29,16 @@ if (komut is not ("train-direction" or "train-sentiment"))
 }
 
 string? csvYolu = ArgumanDegeriAl(args, "--data");
+string? dbYoluArg = ArgumanDegeriAl(args, "--db");
 string? ciktiKlasoru = ArgumanDegeriAl(args, "--out");
+bool demoModu = args.Any(a => string.Equals(a, "--demo", StringComparison.OrdinalIgnoreCase));
+
+string? efektifKlasor = ciktiKlasoru
+    ?? (!string.IsNullOrWhiteSpace(dbYoluArg) ? Path.GetDirectoryName(Path.GetFullPath(dbYoluArg)) : null);
 
 var appOptions = Options.Create(new AppOptions
 {
-    UserDataDirectory = ciktiKlasoru,
+    UserDataDirectory = efektifKlasor,
     Stocks =
     [
         new StockOption { Symbol = "THYAO", Name = "Türk Hava Yolları", IsIndex = false },
@@ -79,9 +85,7 @@ if (komut == "train-sentiment")
     return 0;
 }
 
-var bellekRepo = new BellekMarketRepository();
 var featureBuilder = new FeatureBuilder();
-var predictor = new DirectionPredictor(modelStore, bellekRepo, appOptions, featureBuilder);
 
 Console.WriteLine("=================================================================");
 Console.WriteLine(" BorsaTahmin.Trainer — Aşama 2 Hibrit Yön Tahmin Modeli Eğitimi");
@@ -95,6 +99,9 @@ if (!string.IsNullOrWhiteSpace(csvYolu))
         return 1;
     }
 
+    var bellekRepo = new BellekMarketRepository();
+    var predictor = new DirectionPredictor(modelStore, bellekRepo, appOptions, featureBuilder);
+
     Console.WriteLine($"Mod      : CSV Özellik Matrisi ({csvYolu})");
     var metrikler = predictor.TrainAndSaveModel(csvYolu);
     foreach (var m in metrikler)
@@ -102,15 +109,111 @@ if (!string.IsNullOrWhiteSpace(csvYolu))
         Console.WriteLine($"Model {m.ModelName} -> Accuracy: {m.Accuracy:P2} | F1: {m.F1:F4} | AUC: {m.Auc:F4}");
     }
 }
-else
+else if (demoModu)
 {
+    var bellekRepo = new BellekMarketRepository();
+    var predictor = new DirectionPredictor(modelStore, bellekRepo, appOptions, featureBuilder);
+
     Console.WriteLine("Mod      : Sentetik BIST Çoklu Hisse Veri Seti (--demo)");
     var satirlar = DemoVerisiUret(bellekRepo, featureBuilder);
     Console.WriteLine($"Üretilen Hibrit Özellik Satırı: {satirlar.Count}");
 
     var sonuc = predictor.EgitKaydetVeKarsilastir(satirlar);
+    KarsilastirmaTablosuYazdir(sonuc);
 
+    var sonTarih = bellekRepo.Fiyatlar["THYAO"][^1].Date;
+    var ornekTahminA = await predictor.PredictNextDayAsync("THYAO", sonTarih, ModelNames.A);
+    var ornekTahminB = await predictor.PredictNextDayAsync("THYAO", sonTarih, ModelNames.B);
+    Console.WriteLine();
+    Console.WriteLine($"Örnek Tahmin (THYAO, {sonTarih:yyyy-MM-dd} -> Hedef İşlem Günü: {ornekTahminB.ForDate:yyyy-MM-dd}):");
+    Console.WriteLine($"  Model A -> {ornekTahminA.Direction} (Olasılık: {ornekTahminA.Probability:P1})");
+    Console.WriteLine($"  Model B -> {ornekTahminB.Direction} (Olasılık: {ornekTahminB.Probability:P1})");
+}
+else
+{
+    string dbYolu = !string.IsNullOrWhiteSpace(dbYoluArg)
+        ? Path.GetFullPath(dbYoluArg)
+        : appOptions.Value.ResolveDatabasePath();
+
+    Console.WriteLine($"Mod      : SQLite Veritabanı ({dbYolu})");
+
+    if (!File.Exists(dbYolu))
+    {
+        Console.Error.WriteLine($"Hata: Veritabanı dosyası bulunamadı -> {dbYolu}");
+        Console.Error.WriteLine("Önce uygulamada 'Verileri Güncelle' ile fiyatları çekin veya '--demo' parametresiyle sentetik veri kullanın.");
+        return 1;
+    }
+
+    var dbOptions = new DbContextOptionsBuilder<BorsaDbContext>()
+        .UseSqlite($"Data Source={dbYolu}")
+        .Options;
+
+    var sqliteRepo = new SqliteMarketDataRepository(new BasitDbContextFactory(dbOptions), appOptions);
+    await sqliteRepo.EnsureInitializedAsync();
+
+    var predictor = new DirectionPredictor(modelStore, sqliteRepo, appOptions, featureBuilder);
+    var baslangicTarihi = new DateOnly(2020, 1, 1);
+
+    var endeksSembol = appOptions.Value.Stocks.FirstOrDefault(s => s.IsIndex)?.Symbol ?? "XU100";
+    var xu100Fiyatlar = await sqliteRepo.GetPricesAsync(endeksSembol, baslangicTarihi);
+
+    var tumSatirlar = new List<HibritOzellikSatiri>();
+    var hisseSonTarihleri = new Dictionary<string, DateOnly>(StringComparer.OrdinalIgnoreCase);
+
+    foreach (var hisse in appOptions.Value.Stocks.Where(s => !s.IsIndex))
+    {
+        var fiyatlar = await sqliteRepo.GetPricesAsync(hisse.Symbol, baslangicTarihi);
+        var duygular = await sqliteRepo.GetDailySentimentsAsync(hisse.Symbol, baslangicTarihi);
+
+        if (fiyatlar.Count > 0)
+            hisseSonTarihleri[hisse.Symbol] = fiyatlar[^1].Date;
+
+        var hisseSatirlari = featureBuilder.EgitimSatirlariOlustur(hisse.Symbol, fiyatlar, duygular, xu100Fiyatlar);
+        Console.WriteLine($"  • {hisse.Symbol,-6}: {fiyatlar.Count,4} fiyat çubuğu, {duygular.Count,4} günlük duygu -> {hisseSatirlari.Count,4} özellik satırı");
+        tumSatirlar.AddRange(hisseSatirlari);
+    }
+
+    if (tumSatirlar.Count < 30)
+    {
+        Console.Error.WriteLine($"Hata: Veritabanında yeterli eğitim satırı yok (mevcut: {tumSatirlar.Count}, en az 30 gerekli).");
+        Console.Error.WriteLine("Önce uygulamada 'Verileri Güncelle' çalıştırın veya test amaçlı '--demo' bayrağını kullanın.");
+        return 1;
+    }
+
+    var sonuc = predictor.EgitKaydetVeKarsilastir(tumSatirlar);
+    KarsilastirmaTablosuYazdir(sonuc);
+
+    Console.WriteLine();
+    Console.WriteLine("Güncel Ertesi İşlem Günü Tahminleri (Predictions tablosuna kaydediliyor):");
+    foreach (var (sembol, sonTarih) in hisseSonTarihleri)
+    {
+        try
+        {
+            await predictor.PredictNextDayAsync(sembol, sonTarih, ModelNames.A);
+            var tahminB = await predictor.PredictNextDayAsync(sembol, sonTarih, ModelNames.B);
+            Console.WriteLine($"  • {sembol,-6} ({sonTarih:yyyy-MM-dd} -> {tahminB.ForDate:yyyy-MM-dd}): Model B = {tahminB.Direction} ({tahminB.Probability:P1})");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"  • {sembol,-6}: Tahmin atlandı ({ex.Message})");
+        }
+    }
+}
+
+Console.WriteLine();
+Console.WriteLine($"Kaydedilen Modeller ve Metrikler -> {modelStore.ModelsDirectory}");
+Console.WriteLine($"  • {ModelStore.DirectionModelA}");
+Console.WriteLine($"  • {ModelStore.DirectionModelB}");
+Console.WriteLine($"  • {ModelStore.DirectionMetrics}");
+Console.WriteLine($"  • {ModelStore.DirectionComparison}");
+return 0;
+
+static void KarsilastirmaTablosuYazdir(EgitimKarsilastirmaSonucu sonuc)
+{
     Console.WriteLine($"Veri Bölmesi (Zaman Sıralı)  : Eğitim={sonuc.EgitimSayisi} (%70) | Doğrulama={sonuc.DogrulamaSayisi} (%15) | Test={sonuc.TestSayisi} (%15)");
+    if (sonuc.TestBaslangicTarihi.HasValue && sonuc.TestBitisTarihi.HasValue)
+        Console.WriteLine($"Test Dönemi                  : {sonuc.TestBaslangicTarihi:yyyy-MM-dd} .. {sonuc.TestBitisTarihi:yyyy-MM-dd}");
+    Console.WriteLine($"Doğrulama Accuracy (A / B)   : {sonuc.DogrulamaAccuracyA:P2} / {sonuc.DogrulamaAccuracyB:P2}");
     Console.WriteLine();
     Console.WriteLine($"{"Model",-28} {"Accuracy",10} {"F1",10} {"AUC",10}");
     Console.WriteLine(new string('-', 62));
@@ -121,30 +224,35 @@ else
     Console.WriteLine(new string('-', 62));
     Console.WriteLine($"Duygu Katkısı (B - A)        : Accuracy {sonuc.DuyguKatkisiAccuracy:+0.00%;-0.00%;0.00%} | F1 {sonuc.DuyguKatkisiF1:+0.0000;-0.0000;0.0000} | AUC {sonuc.DuyguKatkisiAuc:+0.0000;-0.0000;0.0000}");
 
-    var sonTarih = bellekRepo.Fiyatlar["THYAO"][^1].Date;
-    var ornekTahminA = await predictor.PredictNextDayAsync("THYAO", sonTarih, ModelNames.A);
-    var ornekTahminB = await predictor.PredictNextDayAsync("THYAO", sonTarih, ModelNames.B);
-    Console.WriteLine();
-    Console.WriteLine($"Örnek Tahmin (THYAO, {sonTarih:yyyy-MM-dd}):");
-    Console.WriteLine($"  Model A -> {ornekTahminA.Direction} (Olasılık: {ornekTahminA.Probability:P1})");
-    Console.WriteLine($"  Model B -> {ornekTahminB.Direction} (Olasılık: {ornekTahminB.Probability:P1})");
-}
+    if (sonuc.HisseBazliSonuclar is { Count: > 0 })
+    {
+        Console.WriteLine();
+        Console.WriteLine("Hisse Bazında Test Performansı:");
+        Console.WriteLine($"{"Hisse",-10} {"Örnek",8} {"Model A",12} {"Model B",12} {"Fark (B-A)",12}");
+        Console.WriteLine(new string('-', 58));
+        foreach (var h in sonuc.HisseBazliSonuclar)
+        {
+            Console.WriteLine($"{h.Sembol,-10} {h.TestOrnekSayisi,8} {h.ModelAAccuracy,12:P2} {h.ModelBAccuracy,12:P2} {h.DuyguKatkisi,+12:0.00%}");
+        }
+    }
 
-Console.WriteLine();
-Console.WriteLine($"Kaydedilen Modeller ve Metrikler -> {modelStore.ModelsDirectory}");
-Console.WriteLine($"  • {ModelStore.DirectionModelA}");
-Console.WriteLine($"  • {ModelStore.DirectionModelB}");
-Console.WriteLine($"  • {ModelStore.DirectionMetrics}");
-return 0;
+    if (sonuc.WalkForward is not null)
+    {
+        Console.WriteLine();
+        Console.WriteLine($"Walk-Forward ({sonuc.WalkForward.Katlar.Count} Kat Genişleyen Pencere) Ortalama Accuracy: Model A = {sonuc.WalkForward.OrtalamaModelAAccuracy:P2} | Model B = {sonuc.WalkForward.OrtalamaModelBAccuracy:P2}");
+    }
+}
 
 static void KullanimYazdir()
 {
     Console.WriteLine("Kullanım:");
     Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- train-sentiment --data <yol.csv> [--out <klasor>]");
-    Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- train-direction [--data <yol.csv>] [--out <klasor>]");
+    Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- train-direction [--db <borsa.db> | --data <yol.csv> | --demo] [--out <klasor>]");
     Console.WriteLine();
     Console.WriteLine("Seçenekler:");
+    Console.WriteLine("  --db <borsa.db>    SQLite veritabanından gerçek fiyat ve duygu verileriyle eğitir (varsayılan).");
     Console.WriteLine("  --data <yol.csv>   Etiketli CSV dosyasından eğitir (train-sentiment için zorunludur).");
+    Console.WriteLine("  --demo             Sentetik çoklu hisse demo verisiyle eğitir.");
     Console.WriteLine("  --out <klasor>     Model .zip ve metrik .json dosyalarının yazılacağı klasörü belirler.");
 }
 
@@ -247,6 +355,11 @@ static List<HibritOzellikSatiri> DemoVerisiUret(BellekMarketRepository repo, Fea
     }
 
     return tumSatirlar;
+}
+
+file sealed class BasitDbContextFactory(DbContextOptions<BorsaDbContext> dbOptions) : IDbContextFactory<BorsaDbContext>
+{
+    public BorsaDbContext CreateDbContext() => new(dbOptions);
 }
 
 file sealed class BellekMarketRepository : IMarketDataRepository
