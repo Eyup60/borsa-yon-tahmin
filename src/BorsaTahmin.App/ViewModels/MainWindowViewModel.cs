@@ -1,8 +1,13 @@
 using System.ComponentModel;
 using System.Globalization;
 using BorsaTahmin.App.Services;
+using BorsaTahmin.Core.Abstractions;
+using BorsaTahmin.Core.Options;
 using BorsaTahmin.ML.Infrastructure;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Messaging;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace BorsaTahmin.App.ViewModels;
 
@@ -30,7 +35,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
         AssistantViewModel assistant,
         AlertMonitor alerts,
         ModelStore models,
-        ErrorHandler errors)
+        ErrorHandler errors,
+        IMarketDataRepository repository,
+        IMessenger messenger,
+        IOptions<AppOptions> options,
+        ILogger<MainWindowViewModel> logger)
     {
         StockList = stockList;
         Chart = chart;
@@ -41,6 +50,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Alerts = alerts;
         Errors = errors;
         _models = models;
+        _repository = repository;
+        _messenger = messenger;
+        _logger = logger;
+        AutoRefreshInterval = TimeSpan.FromSeconds(Math.Max(0, options.Value.AutoRefreshSeconds));
 
         // Fiyatlar her yenilendiğinde akıllı uyarılar denetlenir.
         StockList.QuotesRefreshed += () => _ = Alerts.CheckAsync(StockList.Stocks);
@@ -78,7 +91,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public string Disclaimer => "⚠ Bu uygulama akademik amaçlıdır; tahminler yatırım tavsiyesi değildir.";
 
     /// <summary>Alt çubuk: bağlantı ve model durumu (UI-09).</summary>
-    public string StatusText => $"{(Errors.IsOffline ? "Çevrimdışı" : "Çevrimiçi")} · {_modelStatus}";
+    public string StatusText =>
+        $"{(Errors.IsOffline ? "Çevrimdışı" : "Çevrimiçi")} · {_modelStatus}" +
+        (_lastCheck is { } at ? $" · Son kontrol {at.ToString("HH:mm", Turkish)}" : "");
 
     /// <summary>Çevrimdışı iken üst çubukta görünür (UC-7); çevrimiçi iken null.</summary>
     public string? OfflineWarning => !Errors.IsOffline
@@ -101,6 +116,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Errors.CheckNetwork();
         await DataSources.LoadAsync();
         await Errors.RunAsync("Başlangıç verileri", StockList.LoadAsync);
+
+        // Otomatik yenileme ilk turda ekranı boşuna yeniden çizmesin: başlangıçtaki veri durumu kaydedilir.
+        await CaptureDataStateAsync();
     }
 
     /// <summary>
