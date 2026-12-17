@@ -2,12 +2,23 @@ using BorsaTahmin.Core.Entities;
 using BorsaTahmin.Core.Models;
 using BorsaTahmin.ML.Infrastructure;
 using BorsaTahmin.ML.Sentiment;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Microsoft.ML;
 using Xunit;
 
 namespace BorsaTahmin.Tests.ML;
 
 public sealed class SentimentTests
 {
+    private static ModelStore CreateModelStore()
+    {
+        return new ModelStore(
+            new MLContext(seed: 42),
+            Options.Create(new AppOptions()),
+            NullLogger<ModelStore>.Instance);
+    }
+
     [Theory]
     [InlineData("İŞLEM", "işlem")]
     [InlineData("IŞIK", "ışık")]
@@ -28,14 +39,33 @@ public sealed class SentimentTests
     [Fact]
     public void CalculateDailySentiment_BeklenenSkoruHesaplar()
     {
-        var modelStore = new ModelStore(Path.Combine(Path.GetTempPath(), $"borsa-test-{Guid.NewGuid()}"));
-        var service = new SentimentService(modelStore);
+        var service = new SentimentService(CreateModelStore());
         var gun = new DateOnly(2026, 12, 16);
 
         var haberler = new List<NewsItem>
         {
-            new() { Symbol = "THYAO", TradingDay = gun, Headline = "Haber 1", PPos = 0.8f, PNeg = 0.1f, PNeu = 0.1f },
-            new() { Symbol = "THYAO", TradingDay = gun, Headline = "Haber 2", PPos = 0.2f, PNeg = 0.6f, PNeu = 0.2f }
+            new()
+            {
+                Symbol = "THYAO",
+                TradingDay = gun,
+                Headline = "Haber 1",
+                Source = "Test",
+                Url = "https://example.com/1",
+                PPos = 0.8f,
+                PNeg = 0.1f,
+                PNeu = 0.1f
+            },
+            new()
+            {
+                Symbol = "THYAO",
+                TradingDay = gun,
+                Headline = "Haber 2",
+                Source = "Test",
+                Url = "https://example.com/2",
+                PPos = 0.2f,
+                PNeg = 0.6f,
+                PNeu = 0.2f
+            }
         };
 
         var sonuc = service.CalculateDailySentiment("THYAO", gun, haberler);
@@ -48,8 +78,7 @@ public sealed class SentimentTests
     [Fact]
     public void CalculateDailySentiment_HaberYoksaSifirDoner()
     {
-        var modelStore = new ModelStore(Path.Combine(Path.GetTempPath(), $"borsa-test-{Guid.NewGuid()}"));
-        var service = new SentimentService(modelStore);
+        var service = new SentimentService(CreateModelStore());
         var gun = new DateOnly(2026, 12, 16);
 
         var sonuc = service.CalculateDailySentiment("THYAO", gun, []);
