@@ -8,26 +8,17 @@ using Microsoft.Extensions.Options;
 
 namespace BorsaTahmin.Data.Services;
 
-public sealed record DataSyncReport(
-    int NewPriceBars,
-    int NewNewsItems,
-    int UpdatedSentimentDays,
-    IReadOnlyList<string> Warnings);
-
-/// <summary>
-/// Fiyat ve haber sağlayıcılarından verileri çeker, SQLite veritabanına yazar,
-/// duygu analizi çalıştırıp günlük duygu skorlarını (S_d + EMA3) günceller.
-/// </summary>
 public sealed class DataSyncService(
     SqliteMarketDataRepository repository,
     IPriceProvider priceProvider,
     IEnumerable<INewsProvider> newsProviders,
     ISentimentService sentimentService,
     IOptions<AppOptions> options,
-    ILogger<DataSyncService> logger)
+    ILogger<DataSyncService> logger) : IDataSyncService
 {
-    public async Task<DataSyncReport> SyncAllAsync(CancellationToken ct = default)
+    public async Task<DataSyncReport> SyncAsync(IProgress<SyncProgress>? progress = null, CancellationToken ct = default)
     {
+        progress?.Report(new SyncProgress("Veritabanı hazırlanıyor…", 5));
         await repository.EnsureInitializedAsync(ct);
 
         int totalNewBars = 0;
@@ -35,11 +26,17 @@ public sealed class DataSyncService(
         var warnings = new List<string>();
         var affectedDays = new HashSet<(string Symbol, DateOnly Day)>();
 
-        // 1. Fiyatları çek (Yahoo Finance)
+        // 1. Fiyatları çek (Yahoo Finance) — %10..%45
+        var stocks = options.Value.Stocks;
         int priceRecordCount = 0;
         Exception? lastPriceError = null;
-        foreach (var stock in options.Value.Stocks)
+        for (int i = 0; i < stocks.Count; i++)
         {
+            ct.ThrowIfCancellationRequested();
+            var stock = stocks[i];
+            int pct = 10 + (int)((i / (double)Math.Max(1, stocks.Count)) * 35);
+            progress?.Report(new SyncProgress($"{stock.Symbol} fiyatları çekiliyor…", pct));
+
             try
             {
                 var lastDate = await repository.GetLastPriceDateAsync(stock.Symbol, ct);
@@ -68,25 +65,29 @@ public sealed class DataSyncService(
             RecordCount = priceRecordCount
         }, ct);
 
-        // 2. Haberleri çek ve işlem gününe hizala (RSS + GDELT)
-        var nonIndexStocks = options.Value.Stocks.Where(s => !s.IsIndex).ToList();
-        foreach (var provider in newsProviders)
+        // 2. Haberleri çek (RSS, KAP, GDELT) — %45..%80
+        var providerList = newsProviders.ToList();
+        var nonIndexStocks = stocks.Where(s => !s.IsIndex).ToList();
+        for (int p = 0; p < providerList.Count; p++)
         {
+            ct.ThrowIfCancellationRequested();
+            var provider = providerList[p];
+            int pct = 45 + (int)((p / (double)Math.Max(1, providerList.Count)) * 35);
+            progress?.Report(new SyncProgress($"{provider.SourceName} haberleri çekiliyor…", pct));
+
             int providerNewsCount = 0;
             Exception? providerError = null;
-
             try
             {
-                // Önce genel akışı tara (symbol = "")
                 var generalItems = await provider.FetchNewsAsync("", ct);
                 totalNewNews += await SaveAndTrackNewsAsync(generalItems, nonIndexStocks, affectedDays, ct);
                 providerNewsCount += generalItems.Count;
 
-                // GDELT gibi hisse bazlı sorgu destekleyen kaynaklar için hisse bazlı çek
                 if (string.Equals(provider.SourceName, "GDELT", StringComparison.OrdinalIgnoreCase))
                 {
                     foreach (var stock in nonIndexStocks)
                     {
+                        ct.ThrowIfCancellationRequested();
                         var stockItems = await provider.FetchNewsAsync(stock.Symbol, ct);
                         totalNewNews += await SaveAndTrackNewsAsync(stockItems, nonIndexStocks, affectedDays, ct);
                         providerNewsCount += stockItems.Count;
@@ -113,20 +114,25 @@ public sealed class DataSyncService(
             }, ct);
         }
 
-        // 3. Etkilenen hisse ve işlem günleri için günlük duygu skorunu (S_d + EMA3) hesapla
+        // 3. Günlük duygu skorlarını (S_d + EMA3) hesapla — %80..%98
+        var orderedDays = affectedDays.OrderBy(x => x.Day).ToList();
         int updatedSentimentDays = 0;
-        foreach (var (symbol, day) in affectedDays.OrderBy(x => x.Day))
+        for (int i = 0; i < orderedDays.Count; i++)
         {
+            ct.ThrowIfCancellationRequested();
+            var (symbol, day) = orderedDays[i];
+            int pct = 80 + (int)((i / (double)Math.Max(1, orderedDays.Count)) * 18);
+            progress?.Report(new SyncProgress($"Duygu skorları hesaplanıyor ({symbol})…", pct));
             await RecalculateDailySentimentAsync(symbol, day, ct);
             updatedSentimentDays++;
         }
 
-        // Eğer tüm kaynaklar tamamen çöktüyse DataSourceException fırlat ki ErrorHandler çevrimdışı moda geçebilsin
         if (totalNewBars == 0 && totalNewNews == 0 && warnings.Count > 0 && lastPriceError is not null)
         {
             throw new DataSourceException(priceProvider.SourceName, warnings[0], lastPriceError);
         }
 
+        progress?.Report(new SyncProgress("Tamamlandı.", 100));
         return new DataSyncReport(totalNewBars, totalNewNews, updatedSentimentDays, warnings);
     }
 
@@ -194,7 +200,6 @@ public sealed class DataSyncService(
                 }
                 catch (ModelNotFoundException)
                 {
-                    // Duygu modeli henüz eğitilmemişse nötr kabul edilir
                     pPos = 0f;
                     pNeg = 0f;
                 }
@@ -209,8 +214,6 @@ public sealed class DataSyncService(
         }
 
         double score = Math.Round(Math.Clamp(sumDiff / newsForDay.Count, -1.0, 1.0), 6);
-
-        // 3 günlük üssel hareketli ortalama (EMA3)
         var recentSentiments = await repository.GetDailySentimentsAsync(symbol, tradingDay.AddDays(-14), ct);
         var prev = recentSentiments.LastOrDefault(x => x.TradingDay < tradingDay);
         double ema3 = prev?.Ema3 is { } prevEma
@@ -227,3 +230,4 @@ public sealed class DataSyncService(
         }, ct);
     }
 }
+
