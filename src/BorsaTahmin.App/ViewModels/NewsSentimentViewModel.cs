@@ -44,6 +44,13 @@ public sealed partial class NewsSentimentViewModel : ObservableRecipient,
 
     public ObservableCollection<NewsHeadlineItemViewModel> NewsItems { get; } = [];
 
+    /// <summary>Son 5 işlem gününün günlük duygu skoru, eskiden yeniye (UI-05 mini grafik).</summary>
+    public ObservableCollection<DailySentimentBarViewModel> LastFiveDays { get; } = [];
+
+    /// <summary>Mini grafik yalnızca en az bir günün skoru varsa görünür.</summary>
+    [ObservableProperty]
+    private bool _hasTrend;
+
     [ObservableProperty]
     private string _selectedSymbol = "THYAO";
 
@@ -77,6 +84,14 @@ public sealed partial class NewsSentimentViewModel : ObservableRecipient,
             var bugun = DateOnly.FromDateTime(DateTime.Today);
             var duyguGecmisi = await _repository.GetDailySentimentsAsync(symbol, bugun.AddDays(-14), ct);
             var sonDuygu = duyguGecmisi.LastOrDefault();
+
+            LastFiveDays.Clear();
+            foreach (var gun in duyguGecmisi.OrderBy(d => d.TradingDay).TakeLast(5))
+            {
+                LastFiveDays.Add(new DailySentimentBarViewModel(gun.TradingDay, gun.Score, gun.NewsCount));
+            }
+
+            HasTrend = LastFiveDays.Count > 0;
 
             DailyScoreSummary = sonDuygu is not null
                 ? string.Create(Turkish, $"Son İşlem Günü ({sonDuygu.TradingDay:dd.MM}): S_d = {sonDuygu.Score:+0.00;-0.00;0.00} ({sonDuygu.NewsCount} haber)")
@@ -159,4 +174,24 @@ public sealed record NewsHeadlineItemViewModel(
     public string MetaText => string.Create(
         NewsSentimentViewModel.Turkish,
         $"{Source} · {PublishedAt.LocalDateTime:dd.MM.yyyy HH:mm} (İşlem Günü: {TradingDay:dd.MM})");
+}
+
+/// <summary>
+/// Mini grafikteki bir gün (UI-05): skor −1 ile +1 arasındadır; olumlu skor sıfır çizgisinin üstünde yeşil,
+/// olumsuz skor altında kırmızı çubuk olarak çizilir. Değer ayrıca araç ipucunda yazıyla verilir (NFR-08).
+/// </summary>
+public sealed record DailySentimentBarViewModel(DateOnly TradingDay, double Score, int NewsCount)
+{
+    /// <summary>Çubuğun sıfır çizgisinden en uzun hâli (piksel); skor ±1 olduğunda bu boya ulaşır.</summary>
+    public const double MaxBarHeight = 12;
+
+    public double PositiveHeight => Score > 0 ? Height : 0;
+
+    public double NegativeHeight => Score < 0 ? Height : 0;
+
+    public string TooltipText => string.Create(
+        NewsSentimentViewModel.Turkish, $"{TradingDay:dd.MM}: S_d = {Score:+0.00;-0.00;0.00} ({NewsCount} haber)");
+
+    // Çok küçük skorlar da görünsün diye en az 1,5 piksel.
+    private double Height => Math.Max(1.5, Math.Min(1.0, Math.Abs(Score)) * MaxBarHeight);
 }
