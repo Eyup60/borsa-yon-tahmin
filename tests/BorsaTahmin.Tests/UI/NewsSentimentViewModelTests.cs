@@ -36,7 +36,7 @@ public sealed class NewsSentimentViewModelTests
             Assert.True(positive.IsPositive);
             Assert.False(positive.IsNegative);
             Assert.Equal("Pozitif (%82)", positive.BadgeText);
-            Assert.Equal("Örnek · " + DateTime.Today.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture), positive.MetaText);
+            Assert.Equal($"Örnek · {DateTime.Today.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)} 10:00 (İşlem Günü: {DateTime.Today.ToString("dd.MM", CultureInfo.InvariantCulture)})", positive.MetaText);
 
             Assert.True(viewModel.NewsItems[1].IsNegative);
             Assert.Equal("Nötr (%80)", viewModel.NewsItems[2].BadgeText);

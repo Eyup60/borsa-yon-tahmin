@@ -82,7 +82,8 @@ public sealed partial class NewsSentimentViewModel : ObservableRecipient,
                 ? string.Create(Turkish, $"Son İşlem Günü ({sonDuygu.TradingDay:dd.MM}): S_d = {sonDuygu.Score:+0.00;-0.00;0.00} ({sonDuygu.NewsCount} haber)")
                 : "Günlük Duygu Skoru (S_d): 0,00 (veri yok)";
 
-            var haberler = await _repository.GetRecentNewsAsync(symbol, 30, ct);
+            // UI-04 (UC-2): En çok 50 haber listelenir.
+            var haberler = await _repository.GetRecentNewsAsync(symbol, 50, ct);
             NewsItems.Clear();
 
             foreach (var haber in haberler)
@@ -111,6 +112,7 @@ public sealed partial class NewsSentimentViewModel : ObservableRecipient,
                 NewsItems.Add(new NewsHeadlineItemViewModel(
                     haber.Headline,
                     haber.Source,
+                    haber.PublishedAt,
                     haber.TradingDay,
                     etiket ?? Sentiment.Notr,
                     guven));
@@ -132,21 +134,29 @@ public sealed partial class NewsSentimentViewModel : ObservableRecipient,
 public sealed record NewsHeadlineItemViewModel(
     string Headline,
     string Source,
+    DateTimeOffset PublishedAt,
     DateOnly TradingDay,
     Sentiment Label,
     float Confidence)
 {
-    public string BadgeText => Label switch
-    {
-        Sentiment.Pozitif => Confidence > 0 ? string.Create(NewsSentimentViewModel.Turkish, $"Pozitif ({Confidence:P0})") : "Pozitif",
-        Sentiment.Negatif => Confidence > 0 ? string.Create(NewsSentimentViewModel.Turkish, $"Negatif ({Confidence:P0})") : "Negatif",
-        _ => Confidence > 0 ? string.Create(NewsSentimentViewModel.Turkish, $"Nötr ({Confidence:P0})") : "Nötr"
-    };
+    // NLP-07: Güven 0.50'nin altındaysa "Nötr (düşük güven)" gösterilir.
+    public string BadgeText =>
+        (Confidence > 0f && Confidence < 0.50f)
+            ? string.Create(NewsSentimentViewModel.Turkish, $"Nötr (düşük güven · {Confidence:P0})")
+            : Label switch
+            {
+                Sentiment.Pozitif => Confidence > 0 ? string.Create(NewsSentimentViewModel.Turkish, $"Pozitif ({Confidence:P0})") : "Pozitif",
+                Sentiment.Negatif => Confidence > 0 ? string.Create(NewsSentimentViewModel.Turkish, $"Negatif ({Confidence:P0})") : "Negatif",
+                _ => Confidence > 0 ? string.Create(NewsSentimentViewModel.Turkish, $"Nötr ({Confidence:P0})") : "Nötr"
+            };
 
     // Etiket renkleri görünümde (App.axaml: Border.badge.pozitif / .negatif) tanımlıdır; koyu temaya uyar.
-    public bool IsPositive => Label == Sentiment.Pozitif;
+    public bool IsPositive => Confidence >= 0.50f && Label == Sentiment.Pozitif;
 
-    public bool IsNegative => Label == Sentiment.Negatif;
+    public bool IsNegative => Confidence >= 0.50f && Label == Sentiment.Negatif;
 
-    public string MetaText => string.Create(NewsSentimentViewModel.Turkish, $"{Source} · {TradingDay:dd.MM.yyyy}");
+    // UI-04: Yayın saati ve işlem günü birlikte gösterilir.
+    public string MetaText => string.Create(
+        NewsSentimentViewModel.Turkish,
+        $"{Source} · {PublishedAt.LocalDateTime:dd.MM.yyyy HH:mm} (İşlem Günü: {TradingDay:dd.MM})");
 }
