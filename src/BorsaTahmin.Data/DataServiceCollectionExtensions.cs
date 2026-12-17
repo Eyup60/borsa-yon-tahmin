@@ -29,15 +29,19 @@ public static class DataServiceCollectionExtensions
         services.AddSingleton<SqliteMarketDataRepository>();
         services.AddSingleton<IMarketDataRepository>(sp => sp.GetRequiredService<SqliteMarketDataRepository>());
 
-        services.AddHttpClient<YahooPriceProvider>(client => client.Timeout = TimeSpan.FromSeconds(20));
-        services.AddHttpClient<RssNewsProvider>(client => client.Timeout = TimeSpan.FromSeconds(15));
-        services.AddHttpClient<GdeltNewsProvider>(client => client.Timeout = TimeSpan.FromSeconds(20));
+        services.AddHttpClient<YahooPriceProvider>(client => client.Timeout = TimeSpan.FromSeconds(10));
+        services.AddHttpClient<RssNewsProvider>(client => client.Timeout = TimeSpan.FromSeconds(10));
+        services.AddHttpClient<GdeltNewsProvider>(client => client.Timeout = TimeSpan.FromSeconds(10));
+        services.AddHttpClient<KapNewsProvider>(client => client.Timeout = TimeSpan.FromSeconds(10));
 
         services.AddSingleton<IPriceProvider>(sp => sp.GetRequiredService<YahooPriceProvider>());
         services.AddSingleton<INewsProvider>(sp => sp.GetRequiredService<RssNewsProvider>());
         services.AddSingleton<INewsProvider>(sp => sp.GetRequiredService<GdeltNewsProvider>());
+        services.AddSingleton<INewsProvider>(sp => sp.GetRequiredService<KapNewsProvider>());
 
+        services.AddSingleton<NewsArchiveImporter>();
         services.AddSingleton<DataSyncService>();
+        services.AddSingleton<IDataSyncService>(sp => sp.GetRequiredService<DataSyncService>());
         return services;
     }
 }
