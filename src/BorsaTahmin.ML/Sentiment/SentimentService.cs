@@ -75,13 +75,45 @@ public sealed class SentimentService(ModelStore modelStore) : ISentimentService
         var tahminler = model.Transform(bolunmus.TestSet);
         var eval = _ml.MulticlassClassification.Evaluate(tahminler, labelColumnName: "LabelKey");
 
+        // NLP-06: Karışıklık matrisinden gerçek Makro-F1, sınıf bazında Precision / Recall hesabı
+        var cm = eval.ConfusionMatrix;
+        int sinifSayisi = cm.NumberOfClasses;
+        double f1Toplam = 0.0;
+        int gecerliSinif = 0;
+
+        for (int i = 0; i < sinifSayisi; i++)
+        {
+            double tp = cm.Counts[i][i];
+            double fp = 0.0;
+            double fn = 0.0;
+
+            for (int j = 0; j < sinifSayisi; j++)
+            {
+                if (j == i) continue;
+                fp += cm.Counts[j][i];
+                fn += cm.Counts[i][j];
+            }
+
+            double precision = (tp + fp) > 0 ? tp / (tp + fp) : 0.0;
+            double recall = (tp + fn) > 0 ? tp / (tp + fn) : 0.0;
+            double f1 = (precision + recall) > 0 ? (2.0 * precision * recall) / (precision + recall) : 0.0;
+
+            if (tp + fn > 0 || tp + fp > 0)
+            {
+                f1Toplam += f1;
+                gecerliSinif++;
+            }
+        }
+
+        double makroF1 = gecerliSinif > 0 ? f1Toplam / gecerliSinif : 0.0;
+
         modelStore.Save(model, bolunmus.TrainSet.Schema, ModelStore.SentimentModel);
 
         var metrik = new ModelMetrics(
             ModelName: "Sentiment-SdcaMaxEnt",
             TrainedAt: DateTime.UtcNow,
             Accuracy: eval.MacroAccuracy,
-            F1: eval.MicroAccuracy,
+            F1: Math.Round(makroF1, 6),
             Auc: Math.Max(0, 1.0 - eval.LogLoss));
 
         modelStore.WriteMetrics(ModelStore.SentimentMetrics, [metrik]);
@@ -102,9 +134,19 @@ public sealed class SentimentService(ModelStore modelStore) : ISentimentService
         float pNeu = cikti.Score.Length > 1 ? cikti.Score[1] : 0f;
         float pPos = cikti.Score.Length > 2 ? cikti.Score[2] : 0f;
 
-        var etiket = Enum.IsDefined(typeof(SentimentEnum), (int)cikti.PredictedLabel)
-            ? (SentimentEnum)cikti.PredictedLabel
-            : SentimentEnum.Notr;
+        // NLP-07: En yüksek olasılık 0.50'nin altındaysa düşük güven -> Nötr
+        float enYuksekOlasilik = Math.Max(pNeg, Math.Max(pNeu, pPos));
+        SentimentEnum etiket;
+        if (enYuksekOlasilik < 0.50f)
+        {
+            etiket = SentimentEnum.Notr;
+        }
+        else
+        {
+            etiket = Enum.IsDefined(typeof(SentimentEnum), (int)cikti.PredictedLabel)
+                ? (SentimentEnum)cikti.PredictedLabel
+                : SentimentEnum.Notr;
+        }
 
         return new SentimentResult(etiket, pPos, pNeg, pNeu);
     }
