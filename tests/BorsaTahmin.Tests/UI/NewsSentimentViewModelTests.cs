@@ -2,6 +2,7 @@ using System.Globalization;
 using BorsaTahmin.App.Services;
 using BorsaTahmin.App.ViewModels;
 using BorsaTahmin.Core.Abstractions;
+using BorsaTahmin.Core.Entities;
 using BorsaTahmin.Core.Exceptions;
 using BorsaTahmin.Core.Models;
 using CommunityToolkit.Mvvm.Messaging;
@@ -79,5 +80,48 @@ public sealed class NewsSentimentViewModelTests
         Assert.Empty(viewModel.NewsItems);
         Assert.Equal("ASELS için kayıtlı haber başlığı bulunamadı.", viewModel.StatusMessage);
         Assert.Contains("veri yok", viewModel.DailyScoreSummary);
+    }
+
+    /// <summary>Son 5 işlem gününün skoru mini grafikte eskiden yeniye gösterilir; çubuk boyu skorla orantılıdır (UI-05).</summary>
+    [Fact]
+    public async Task SonBesGun_MiniGrafikIcinHazirlanir()
+    {
+        var previous = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+        try
+        {
+            var repository = TestServices.CreateRepository();
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            double[] scores = [0.1, 0.2, -0.3, 0.5, 0.0, -1.0, 0.25];
+            var days = scores
+                .Select((s, i) => new DailySentiment { Symbol = "THYAO", TradingDay = today.AddDays(i - scores.Length + 1), Score = s, NewsCount = i + 1 })
+                .Reverse() // depo sırası önemsiz: model eskiden yeniye sıralar
+                .ToList();
+            repository.GetDailySentimentsAsync("THYAO", Arg.Any<DateOnly>(), Arg.Any<CancellationToken>())
+                .Returns(Task.FromResult<IReadOnlyList<DailySentiment>>(days));
+            var viewModel = new NewsSentimentViewModel(
+                repository, new FakeSentimentService(), new WeakReferenceMessenger(), NullLogger<NewsSentimentViewModel>.Instance);
+
+            await viewModel.LoadAsync("THYAO", TestContext.Current.CancellationToken);
+
+            Assert.True(viewModel.HasTrend);
+            Assert.Equal([-0.3, 0.5, 0.0, -1.0, 0.25], viewModel.LastFiveDays.Select(d => d.Score));
+            Assert.Equal(today, viewModel.LastFiveDays[^1].TradingDay);
+
+            var up = viewModel.LastFiveDays[1];
+            Assert.Equal(6, up.PositiveHeight, 6);
+            Assert.Equal(0, up.NegativeHeight);
+
+            var down = viewModel.LastFiveDays[3];
+            Assert.Equal(DailySentimentBarViewModel.MaxBarHeight, down.NegativeHeight, 6);
+            Assert.Equal(0, down.PositiveHeight);
+
+            Assert.Equal(0, viewModel.LastFiveDays[2].PositiveHeight + viewModel.LastFiveDays[2].NegativeHeight);
+            Assert.Equal($"{today:dd.MM}: S_d = +0,25 (7 haber)".Replace('/', '.'), viewModel.LastFiveDays[^1].TooltipText);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 }

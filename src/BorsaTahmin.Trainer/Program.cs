@@ -1,3 +1,4 @@
+using System.Globalization;
 using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Entities;
 using BorsaTahmin.Core.Models;
@@ -77,11 +78,16 @@ if (komut == "train-sentiment")
 
     var metrik = sentimentService.TrainAndSaveModel(csvYolu);
     Console.WriteLine($"Model    : {metrik.ModelName}");
-    Console.WriteLine($"Sonuçlar : MacroAccuracy={metrik.Accuracy:P2} | MicroAccuracy={metrik.F1:P2}");
+    if (sentimentService.SonDegerlendirme is { } d)
+    {
+        DuyguDegerlendirmesiYazdir(d);
+    }
+
     Console.WriteLine();
     Console.WriteLine($"Kaydedilen Model ve Metrikler -> {modelStore.ModelsDirectory}");
     Console.WriteLine($"  • {ModelStore.SentimentModel}");
     Console.WriteLine($"  • {ModelStore.SentimentMetrics}");
+    Console.WriteLine($"  • {ModelStore.SentimentEvaluation}");
     return 0;
 }
 
@@ -240,6 +246,30 @@ static void KarsilastirmaTablosuYazdir(EgitimKarsilastirmaSonucu sonuc)
     {
         Console.WriteLine();
         Console.WriteLine($"Walk-Forward ({sonuc.WalkForward.Katlar.Count} Kat Genişleyen Pencere) Ortalama Accuracy: Model A = {sonuc.WalkForward.OrtalamaModelAAccuracy:P2} | Model B = {sonuc.WalkForward.OrtalamaModelBAccuracy:P2}");
+    }
+}
+
+// NLP-06: duygu modelinin test sonuçları — genel ölçütler, sınıf bazında P/R/F1 ve karışıklık matrisi.
+static void DuyguDegerlendirmesiYazdir(DuyguDegerlendirmesi d)
+{
+    var tr = CultureInfo.GetCultureInfo("tr-TR");
+    Console.WriteLine($"Veri     : {d.EgitimSayisi} eğitim / {d.TestSayisi} test başlığı (%80 / %20)");
+    Console.WriteLine(string.Create(tr,
+        $"Sonuçlar : Doğruluk={d.Dogruluk:P2} | Makro doğruluk={d.MakroDogruluk:P2} | Makro-F1={d.MakroF1:F4} | Makro AUC (bire karşı hepsi)={d.MakroAuc:F4} | LogLoss={d.LogLoss:F4}"));
+    Console.WriteLine();
+    Console.WriteLine($"{"Sınıf",-10} {"Destek",7} {"Precision",10} {"Recall",8} {"F1",8}");
+    foreach (var s in d.SinifSonuclari)
+    {
+        Console.WriteLine(string.Create(tr, $"{s.Sinif,-10} {s.Destek,7} {s.Precision,10:F4} {s.Recall,8:F4} {s.F1,8:F4}"));
+    }
+
+    Console.WriteLine();
+    Console.WriteLine("Karışıklık matrisi (satır: gerçek, sütun: tahmin)");
+    Console.WriteLine($"{"",-10} " + string.Join(" ", d.Siniflar.Select(c => $"{c,8}")));
+    for (int i = 0; i < d.KarisiklikMatrisi.Count; i++)
+    {
+        var ad = i < d.Siniflar.Count ? d.Siniflar[i] : i.ToString(CultureInfo.InvariantCulture);
+        Console.WriteLine($"{ad,-10} " + string.Join(" ", d.KarisiklikMatrisi[i].Select(n => $"{n,8}")));
     }
 }
 

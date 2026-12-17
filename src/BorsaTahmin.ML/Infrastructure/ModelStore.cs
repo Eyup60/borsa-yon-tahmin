@@ -22,6 +22,9 @@ public sealed class ModelStore(MLContext ml, IOptions<AppOptions> options, ILogg
     public const string DirectionModelA = "direction_model_a.zip";
     public const string SentimentMetrics = "sentiment_metrics.json";
     public const string DirectionMetrics = "direction_metrics.json";
+
+    /// <summary>Duygu modelinin ayrıntılı değerlendirmesi: sınıf bazında P/R/F1 ve karışıklık matrisi (NLP-06).</summary>
+    public const string SentimentEvaluation = "sentiment_evaluation.json";
     public const string DirectionComparison = "direction_comparison.json";
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
@@ -115,6 +118,13 @@ public sealed class ModelStore(MLContext ml, IOptions<AppOptions> options, ILogg
             logger.LogWarning(ex, "Metrik dosyası okunamadı: {Path}", path);
             return [];
         }
+    }
+
+    /// <summary>Model klasörüne girintili JSON yazar (metrik dışındaki ayrıntılı değerlendirme dosyaları için).</summary>
+    public void WriteJson<T>(string fileName, T value)
+    {
+        Directory.CreateDirectory(ModelsDirectory);
+        File.WriteAllText(Path.Combine(ModelsDirectory, fileName), JsonSerializer.Serialize(value, JsonOptions));
     }
 
     public void WriteMetrics(string fileName, IEnumerable<ModelMetrics> metrics)

@@ -4,6 +4,7 @@ using BorsaTahmin.Core.Entities;
 using BorsaTahmin.Core.Models;
 using BorsaTahmin.ML.Infrastructure;
 using Microsoft.ML;
+using Microsoft.ML.Data;
 using Microsoft.ML.Transforms;
 using Microsoft.ML.Transforms.Text;
 using SentimentEnum = BorsaTahmin.Core.Models.Sentiment;
@@ -14,6 +15,9 @@ namespace BorsaTahmin.ML.Sentiment;
 public sealed class SentimentService(ModelStore modelStore) : ISentimentService
 {
     private readonly MLContext _ml = modelStore.Context;
+
+    /// <summary>Son eğitimin ayrıntılı test değerlendirmesi (eğitim yapılmadıysa null). Trainer konsola basar.</summary>
+    public DuyguDegerlendirmesi? SonDegerlendirme { get; private set; }
 
     public ModelMetrics TrainAndSaveModel(string dataPath)
     {
@@ -75,47 +79,20 @@ public sealed class SentimentService(ModelStore modelStore) : ISentimentService
         var tahminler = model.Transform(bolunmus.TestSet);
         var eval = _ml.MulticlassClassification.Evaluate(tahminler, labelColumnName: "LabelKey");
 
-        // NLP-06: Karışıklık matrisinden gerçek Makro-F1, sınıf bazında Precision / Recall hesabı
-        var cm = eval.ConfusionMatrix;
-        int sinifSayisi = cm.NumberOfClasses;
-        double f1Toplam = 0.0;
-        int gecerliSinif = 0;
-
-        for (int i = 0; i < sinifSayisi; i++)
-        {
-            double tp = cm.Counts[i][i];
-            double fp = 0.0;
-            double fn = 0.0;
-
-            for (int j = 0; j < sinifSayisi; j++)
-            {
-                if (j == i) continue;
-                fp += cm.Counts[j][i];
-                fn += cm.Counts[i][j];
-            }
-
-            double precision = (tp + fp) > 0 ? tp / (tp + fp) : 0.0;
-            double recall = (tp + fn) > 0 ? tp / (tp + fn) : 0.0;
-            double f1 = (precision + recall) > 0 ? (2.0 * precision * recall) / (precision + recall) : 0.0;
-
-            if (tp + fn > 0 || tp + fp > 0)
-            {
-                f1Toplam += f1;
-                gecerliSinif++;
-            }
-        }
-
-        double makroF1 = gecerliSinif > 0 ? f1Toplam / gecerliSinif : 0.0;
+        // NLP-06: karışıklık matrisinden sınıf bazında precision / recall / F1, makro-F1 ve bire karşı hepsi AUC.
+        var degerlendirme = Degerlendir(eval, tahminler, bolunmus);
+        SonDegerlendirme = degerlendirme;
 
         modelStore.Save(model, bolunmus.TrainSet.Schema, ModelStore.SentimentModel);
 
         var metrik = new ModelMetrics(
             ModelName: "Sentiment-SdcaMaxEnt",
-            TrainedAt: DateTime.UtcNow,
+            TrainedAt: degerlendirme.EgitimZamani,
             Accuracy: eval.MacroAccuracy,
-            F1: Math.Round(makroF1, 6),
-            Auc: Math.Max(0, 1.0 - eval.LogLoss));
+            F1: Math.Round(degerlendirme.MakroF1, 6),
+            Auc: Math.Round(degerlendirme.MakroAuc, 6));
 
+        modelStore.WriteJson(ModelStore.SentimentEvaluation, degerlendirme);
         modelStore.WriteMetrics(ModelStore.SentimentMetrics, [metrik]);
         return metrik;
     }
@@ -204,6 +181,116 @@ public sealed class SentimentService(ModelStore modelStore) : ISentimentService
             Score = Math.Round(skor, 6),
             NewsCount = gununHaberleri.Count
         };
+    }
+
+    /// <summary>Etiket anahtarlarının özgün değerleri (0 Negatif, 1 Nötr, 2 Pozitif) anahtar sırasıyla.</summary>
+    private static string[] SinifAdlari(DataViewSchema schema)
+    {
+        VBuffer<uint> degerler = default;
+        schema["LabelKey"].GetKeyValues(ref degerler);
+        return degerler.DenseValues()
+            .Select(v => v switch
+            {
+                (uint)SentimentEnum.Negatif => "Negatif",
+                (uint)SentimentEnum.Notr => "Nötr",
+                (uint)SentimentEnum.Pozitif => "Pozitif",
+                _ => v.ToString(CultureInfo.InvariantCulture),
+            })
+            .ToArray();
+    }
+
+    private DuyguDegerlendirmesi Degerlendir(
+        MulticlassClassificationMetrics eval, IDataView tahminler, DataOperationsCatalog.TrainTestData bolunmus)
+    {
+        var cm = eval.ConfusionMatrix;
+        int k = cm.NumberOfClasses;
+        var adlar = SinifAdlari(tahminler.Schema);
+        var matris = new List<IReadOnlyList<int>>(k);
+        var sonuclar = new List<DuyguSinifSonucu>(k);
+
+        for (int i = 0; i < k; i++)
+        {
+            matris.Add(Enumerable.Range(0, k).Select(j => (int)Math.Round(cm.Counts[i][j])).ToList());
+
+            double tp = cm.Counts[i][i];
+            double fn = Enumerable.Range(0, k).Where(j => j != i).Sum(j => cm.Counts[i][j]);
+            double fp = Enumerable.Range(0, k).Where(j => j != i).Sum(j => cm.Counts[j][i]);
+            double precision = tp + fp > 0 ? tp / (tp + fp) : 0.0;
+            double recall = tp + fn > 0 ? tp / (tp + fn) : 0.0;
+            double f1 = precision + recall > 0 ? 2.0 * precision * recall / (precision + recall) : 0.0;
+
+            var ad = i < adlar.Length ? adlar[i] : i.ToString(CultureInfo.InvariantCulture);
+            sonuclar.Add(new DuyguSinifSonucu(ad, (int)Math.Round(tp + fn), Math.Round(precision, 6), Math.Round(recall, 6), Math.Round(f1, 6)));
+        }
+
+        // Makro-F1: test setinde gerçek ya da tahmin olarak görünen sınıfların F1 ortalaması.
+        var gorunen = sonuclar.Where((s, i) => s.Destek > 0 || Enumerable.Range(0, k).Any(j => cm.Counts[j][i] > 0)).ToList();
+        double makroF1 = gorunen.Count > 0 ? gorunen.Average(s => s.F1) : 0.0;
+
+        return new DuyguDegerlendirmesi(
+            EgitimZamani: DateTime.UtcNow,
+            EgitimSayisi: SatirSayisi(bolunmus.TrainSet),
+            TestSayisi: SatirSayisi(bolunmus.TestSet),
+            Dogruluk: Math.Round(eval.MicroAccuracy, 6),
+            MakroDogruluk: Math.Round(eval.MacroAccuracy, 6),
+            MakroF1: Math.Round(makroF1, 6),
+            MakroAuc: Math.Round(MakroAuc(tahminler, k), 6),
+            LogLoss: Math.Round(eval.LogLoss, 6),
+            Siniflar: adlar,
+            SinifSonuclari: sonuclar,
+            KarisiklikMatrisi: matris);
+    }
+
+    private int SatirSayisi(IDataView veri) =>
+        _ml.Data.CreateEnumerable<DuyguEgitimSatiri>(veri, reuseRowObject: true).Count();
+
+    /// <summary>
+    /// Çok sınıflı AUC: her sınıf için "bu sınıf mı, değil mi" (bire karşı hepsi) AUC hesaplanır ve ortalaması alınır.
+    /// AUC = rastgele bir pozitif örneğin skorunun rastgele bir negatifinkinden büyük olma olasılığı (eşitlik yarım sayılır).
+    /// Test setinde hem pozitifi hem negatifi olmayan sınıf ortalamaya katılmaz.
+    /// </summary>
+    internal static double MakroAuc(IReadOnlyList<(int Sinif, float[] Skorlar)> satirlar, int sinifSayisi)
+    {
+        var auclar = new List<double>();
+        for (int c = 0; c < sinifSayisi; c++)
+        {
+            var pozitif = satirlar.Where(r => r.Sinif == c).Select(r => r.Skorlar[c]).ToList();
+            var negatif = satirlar.Where(r => r.Sinif != c).Select(r => r.Skorlar[c]).ToList();
+            if (pozitif.Count == 0 || negatif.Count == 0)
+            {
+                continue;
+            }
+
+            double kazanc = 0;
+            foreach (var p in pozitif)
+            {
+                foreach (var n in negatif)
+                {
+                    kazanc += p > n ? 1.0 : p == n ? 0.5 : 0.0;
+                }
+            }
+
+            auclar.Add(kazanc / (pozitif.Count * (double)negatif.Count));
+        }
+
+        return auclar.Count > 0 ? auclar.Average() : 0.0;
+    }
+
+    private double MakroAuc(IDataView tahminler, int sinifSayisi)
+    {
+        // Anahtar değerleri 1'den başlar (0 = eksik); skor vektörünün sırası anahtar sırasıdır.
+        var satirlar = _ml.Data.CreateEnumerable<SkorSatiri>(tahminler, reuseRowObject: false)
+            .Where(r => r.LabelKey > 0 && r.Score.Length >= sinifSayisi)
+            .Select(r => ((int)r.LabelKey - 1, r.Score))
+            .ToList();
+        return MakroAuc(satirlar, sinifSayisi);
+    }
+
+    private sealed class SkorSatiri
+    {
+        public uint LabelKey { get; set; }
+
+        public float[] Score { get; set; } = [];
     }
 
     private static List<DuyguEgitimSatiri> CsvOku(string yol)
