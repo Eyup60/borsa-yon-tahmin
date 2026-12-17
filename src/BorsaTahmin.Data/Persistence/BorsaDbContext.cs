@@ -21,6 +21,14 @@ public sealed class BorsaDbContext(DbContextOptions<BorsaDbContext> options) : D
             entity.Property(x => x.Symbol).HasMaxLength(20);
             entity.Property(x => x.Name).HasMaxLength(120);
             entity.Property(x => x.Aliases).HasMaxLength(500);
+            entity.HasData(
+                new Stock { Symbol = "THYAO", Name = "Türk Hava Yolları", IsIndex = false, Aliases = "THY;Türk Hava Yolları;Türk Hava" },
+                new Stock { Symbol = "ASELS", Name = "Aselsan", IsIndex = false, Aliases = "Aselsan" },
+                new Stock { Symbol = "GARAN", Name = "Garanti BBVA", IsIndex = false, Aliases = "Garanti" },
+                new Stock { Symbol = "AKBNK", Name = "Akbank", IsIndex = false, Aliases = "Akbank" },
+                new Stock { Symbol = "BIMAS", Name = "BİM Birleşik Mağazalar", IsIndex = false, Aliases = "BİM" },
+                new Stock { Symbol = "XU100", Name = "BIST 100", IsIndex = true, Aliases = "BIST;Borsa İstanbul;endeks" }
+            );
         });
 
         modelBuilder.Entity<PriceBar>(entity =>
@@ -68,3 +76,4 @@ public sealed class BorsaDbContext(DbContextOptions<BorsaDbContext> options) : D
         });
     }
 }
+
