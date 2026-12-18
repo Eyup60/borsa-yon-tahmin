@@ -6,10 +6,8 @@ using Avalonia.Media.Immutable;
 namespace BorsaTahmin.App.Controls;
 
 /// <summary>
-/// Asistan düğmesinin çevresinden sürekli çıkan küçük mavi parçacıklar (yalnızca görsel süs).
-/// Parçacıklar düğmenin kenarından yukarı ve sola doğru süzülür, küçülür ve söner.
-/// Kendi çizimini yapar; tıklamaları engellemez. <see cref="IsEmitting"/> false olunca yeni parçacık çıkmaz,
-/// var olanlar sönünce kare döngüsü de durur (boşta işlemci harcamaz).
+/// Asistan düğmesinin çevresinden çıkan küçük mavi parçacıklar (yalnızca fare düğme üzerindeyken aktiftir).
+/// Fırçalar önceden önbelleğe alınır ve kare hızı ~30 FPS ile sınırlanır; boşta işlemci/GPU tüketmez.
 /// </summary>
 public sealed class ParticleEmitter : Control
 {
@@ -23,10 +21,16 @@ public sealed class ParticleEmitter : Control
     /// <summary>Saniyede çıkan parçacık sayısı.</summary>
     internal const double SpawnPerSecond = 14;
 
+    private const int AlphaSteps = 20;
+    private const double MinFrameSeconds = 1.0 / 30.0;
+
     private static readonly Color[] Palette =
     [
         Color.Parse("#60A5FA"), Color.Parse("#7DD3FC"), Color.Parse("#93C5FD"), Color.Parse("#38BDF8"),
     ];
+
+    private static readonly ImmutableSolidColorBrush[,] GlowBrushCache = CreateBrushCache(0.22);
+    private static readonly ImmutableSolidColorBrush[,] CoreBrushCache = CreateBrushCache(0.90);
 
     private readonly List<Particle> _particles = [];
     private readonly Random _random = new();
@@ -34,6 +38,7 @@ public sealed class ParticleEmitter : Control
     private TimeSpan? _lastFrame;
     private bool _frameRequested;
     private double _spawnDebt;
+    private double _renderAccum;
 
     static ParticleEmitter() => IsHitTestVisibleProperty.OverrideDefaultValue<ParticleEmitter>(false);
 
@@ -56,10 +61,11 @@ public sealed class ParticleEmitter : Control
         foreach (var p in _particles)
         {
             var t = p.Age / p.Life;
-            var alpha = t < 0.15 ? t / 0.15 : 1 - ((t - 0.15) / 0.85); // hızlı belir, yavaş sön
-            var radius = p.Size * (1 - (0.5 * t));                      // giderek küçül
-            context.DrawEllipse(new ImmutableSolidColorBrush(p.Color, alpha * 0.22), null, p.Position, radius * 2.4, radius * 2.4); // ışıma
-            context.DrawEllipse(new ImmutableSolidColorBrush(p.Color, alpha * 0.9), null, p.Position, radius, radius);
+            var alpha = t < 0.15 ? t / 0.15 : 1 - ((t - 0.15) / 0.85);
+            var step = Math.Clamp((int)Math.Round(alpha * (AlphaSteps - 1)), 0, AlphaSteps - 1);
+            var radius = p.Size * (1 - (0.5 * t));
+            context.DrawEllipse(GlowBrushCache[p.ColorIndex, step], null, p.Position, radius * 2.4, radius * 2.4);
+            context.DrawEllipse(CoreBrushCache[p.ColorIndex, step], null, p.Position, radius, radius);
         }
     }
 
@@ -86,7 +92,6 @@ public sealed class ParticleEmitter : Control
                 continue;
             }
 
-            // Hafif yukarı kaldırma ve yavaşlama: süzülüyormuş gibi.
             p.Velocity = new Vector(p.Velocity.X * (1 - (0.4 * seconds)), (p.Velocity.Y * (1 - (0.4 * seconds))) - (8 * seconds));
             p.Position += p.Velocity * seconds;
             _particles[i] = p;
@@ -97,7 +102,10 @@ public sealed class ParticleEmitter : Control
     {
         base.OnAttachedToVisualTree(e);
         _topLevel = TopLevel.GetTopLevel(this);
-        RequestFrame();
+        if (IsEmitting)
+        {
+            RequestFrame();
+        }
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -105,6 +113,7 @@ public sealed class ParticleEmitter : Control
         base.OnDetachedFromVisualTree(e);
         _topLevel = null;
         _lastFrame = null;
+        _renderAccum = 0;
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -130,11 +139,16 @@ public sealed class ParticleEmitter : Control
     private void OnFrame(TimeSpan time)
     {
         _frameRequested = false;
-        var seconds = _lastFrame is { } last ? Math.Clamp((time - last).TotalSeconds, 0, 0.05) : 0;
+        var seconds = _lastFrame is { } last ? Math.Clamp((time - last).TotalSeconds, 0, 0.05) : MinFrameSeconds;
         _lastFrame = time;
+        _renderAccum += seconds;
 
-        Step(seconds);
-        InvalidateVisual();
+        if (_renderAccum >= MinFrameSeconds)
+        {
+            Step(_renderAccum);
+            _renderAccum = 0;
+            InvalidateVisual();
+        }
 
         if (IsEmitting || _particles.Count > 0)
         {
@@ -142,13 +156,13 @@ public sealed class ParticleEmitter : Control
         }
         else
         {
-            _lastFrame = null; // durunca bir sonraki başlangıçta büyük bir zaman sıçraması olmasın
+            _lastFrame = null;
+            _renderAccum = 0;
         }
     }
 
     private void Spawn()
     {
-        // Düğme sağ alt köşede: parçacıklar çoğunlukla yukarı ve sola çıkar (ekran açısı 190°–300°; 270° = yukarı).
         var angle = (190 + (_random.NextDouble() * 110)) * Math.PI / 180;
         var direction = new Vector(Math.Cos(angle), Math.Sin(angle));
         var center = new Point(Bounds.Width / 2, Bounds.Height / 2);
@@ -158,8 +172,23 @@ public sealed class ParticleEmitter : Control
             Velocity = direction * (24 + (_random.NextDouble() * 26)),
             Life = 1.4 + (_random.NextDouble() * 1.2),
             Size = 1.4 + (_random.NextDouble() * 1.8),
-            Color = Palette[_random.Next(Palette.Length)],
+            ColorIndex = (byte)_random.Next(Palette.Length),
         });
+    }
+
+    private static ImmutableSolidColorBrush[,] CreateBrushCache(double maxOpacity)
+    {
+        var cache = new ImmutableSolidColorBrush[Palette.Length, AlphaSteps];
+        for (int c = 0; c < Palette.Length; c++)
+        {
+            for (int a = 0; a < AlphaSteps; a++)
+            {
+                double opacity = (a / (double)(AlphaSteps - 1)) * maxOpacity;
+                cache[c, a] = new ImmutableSolidColorBrush(Palette[c], opacity);
+            }
+        }
+
+        return cache;
     }
 
     private struct Particle
@@ -169,6 +198,6 @@ public sealed class ParticleEmitter : Control
         public double Age;
         public double Life;
         public double Size;
-        public Color Color;
+        public byte ColorIndex;
     }
 }

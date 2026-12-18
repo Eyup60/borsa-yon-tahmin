@@ -3,6 +3,7 @@
         xmlns:vm="using:BorsaTahmin.App.ViewModels"
         xmlns:views="using:BorsaTahmin.App.Views"
         xmlns:controls="using:BorsaTahmin.App.Controls"
+        xmlns:conv="using:Avalonia.Data.Converters"
         x:Class="BorsaTahmin.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="Borsa Yön Tahmin"
@@ -13,7 +14,7 @@
         <Grid ColumnDefinitions="250,*" IsVisible="{Binding Auth.IsAuthenticated}">
 
         <!-- ===================== Sol menü: sayfalar ve hisse listesi (UI-02) ===================== -->
-        <Border Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,0,1,0">
+        <Border x:Name="GuideTargetSidebarNav" Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,0,1,0">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top" FontSize="21" FontWeight="Bold" Margin="26,26,20,10">
                     <Run Text="Borsa Yön" Foreground="{StaticResource MintBrush}" />
@@ -111,6 +112,30 @@
                             <TextBlock Text="Portföy" VerticalAlignment="Center" />
                         </StackPanel>
                     </ListBoxItem>
+                    <ListBoxItem>
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <!-- Çoklu varlık / net değer simgesi -->
+                            <Canvas Classes="navicon">
+                                <Rectangle Canvas.Left="1" Canvas.Top="2" Width="14" Height="12" RadiusX="2.5" RadiusY="2.5" />
+                                <Rectangle Canvas.Left="4" Canvas.Top="5" Width="4" Height="3" RadiusX="1" RadiusY="1" />
+                            </Canvas>
+                            <TextBlock Text="Varlıklarım" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ListBoxItem>
+                    <ListBoxItem>
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <!-- Hesaplamalar & formüller simgesi -->
+                            <Canvas Classes="navicon">
+                                <Rectangle Canvas.Left="2" Canvas.Top="1" Width="12" Height="14" RadiusX="2" RadiusY="2" />
+                                <Rectangle Canvas.Left="4" Canvas.Top="3.5" Width="8" Height="2.5" RadiusX="0.8" RadiusY="0.8" Fill="#1A1B20" />
+                                <Rectangle Canvas.Left="4" Canvas.Top="8" Width="3" Height="2.2" RadiusX="0.5" RadiusY="0.5" Fill="#1A1B20" />
+                                <Rectangle Canvas.Left="9" Canvas.Top="8" Width="3" Height="2.2" RadiusX="0.5" RadiusY="0.5" Fill="#1A1B20" />
+                                <Rectangle Canvas.Left="4" Canvas.Top="11.5" Width="3" Height="2" RadiusX="0.5" RadiusY="0.5" Fill="#1A1B20" />
+                                <Rectangle Canvas.Left="9" Canvas.Top="11.5" Width="3" Height="2" RadiusX="0.5" RadiusY="0.5" Fill="#1A1B20" />
+                            </Canvas>
+                            <TextBlock Text="Hesaplamalar" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ListBoxItem>
                 </ListBox>
 
                 <Border DockPanel.Dock="Bottom" Classes="inset" Margin="14,10,14,14" Padding="10,9"
@@ -136,24 +161,144 @@
                     </Grid>
                 </Border>
 
-                <TextBlock DockPanel.Dock="Top" Classes="section" Text="HİSSELER" />
-                <ListBox Classes="stocks" ItemsSource="{Binding StockList.Stocks}" SelectedItem="{Binding StockList.SelectedStock}">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:StockItemViewModel">
-                            <Grid ColumnDefinitions="*,Auto">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding Symbol}" FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding Name}" Classes="muted" FontSize="11" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" HorizontalAlignment="Right">
-                                    <TextBlock Text="{Binding LastCloseText}" HorizontalAlignment="Right" />
-                                    <TextBlock Text="{Binding ChangeText}" FontSize="11" HorizontalAlignment="Right"
-                                               Classes.up="{Binding IsUp}" Classes.down="{Binding IsDown}" />
-                                </StackPanel>
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="26,14,14,6">
+                    <TextBlock Text="VARLIKLAR" Foreground="{StaticResource FaintBrush}" FontSize="11"
+                               FontWeight="SemiBold" LetterSpacing="0.6" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Classes="link" Content="Tümü" FontSize="11" Padding="6,2"
+                            Command="{Binding OpenWealthCategoryCommand}" CommandParameter="All" />
+                </Grid>
+
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="2" Margin="0,0,0,8">
+
+                        <!-- 1. Hisse Senetleri (BIST) — varsayılan olarak açık -->
+                        <Button Classes="asset-group" Classes.expanded="{Binding IsStocksMenuExpanded}"
+                                Command="{Binding ToggleStocksMenuCommand}">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                <TextBlock Text="{Binding StocksMenuChevron}" FontSize="11" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="Hisse Senetleri (BIST)" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="{Binding StockList.Stocks.Count}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
                             </Grid>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
+                        </Button>
+                        <StackPanel IsVisible="{Binding IsStocksMenuExpanded}" Spacing="2">
+                            <Button Classes="asset-subitem" Classes.active="{Binding IsBistWealthMenuActive}"
+                                    Content="BIST Varlık Defteri &amp; K/Z →"
+                                    Command="{Binding OpenWealthCategoryCommand}" CommandParameter="EquityTr" />
+                            <ListBox x:Name="SidebarStockList" Classes="stocks" MaxHeight="205"
+                                     ItemsSource="{Binding StockList.Stocks}"
+                                     SelectedItem="{Binding StockList.SelectedStock}"
+                                     Tapped="OnSidebarStockListTapped">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:StockItemViewModel">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Symbol}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding Name}" Classes="muted" FontSize="11" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" HorizontalAlignment="Right">
+                                                <TextBlock Text="{Binding LastCloseText}" HorizontalAlignment="Right" />
+                                                <TextBlock Text="{Binding ChangeText}" FontSize="11" HorizontalAlignment="Right"
+                                                           Classes.up="{Binding IsUp}" Classes.down="{Binding IsDown}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </StackPanel>
+
+                        <!-- 2. Geleneksel & Likit Varlıklar -->
+                        <Button Classes="asset-group" Classes.expanded="{Binding IsTraditionalMenuExpanded}"
+                                Command="{Binding ToggleTraditionalMenuCommand}">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                <TextBlock Text="{Binding TraditionalMenuChevron}" FontSize="11" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="Geleneksel &amp; Likit" VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+                        <ItemsControl IsVisible="{Binding IsTraditionalMenuExpanded}" ItemsSource="{Binding TraditionalMenuItems}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:WealthMenuItemViewModel">
+                                    <Button Classes="asset-subitem" Classes.active="{Binding IsActive}"
+                                            Content="{Binding Label}"
+                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenWealthCategoryCommand}"
+                                            CommandParameter="{Binding Key}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- 3. Sermaye Piyasası Araçları -->
+                        <Button Classes="asset-group" Classes.expanded="{Binding IsCapitalMarketsMenuExpanded}"
+                                Command="{Binding ToggleCapitalMarketsMenuCommand}">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                <TextBlock Text="{Binding CapitalMarketsMenuChevron}" FontSize="11" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="Sermaye Piyasası" VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+                        <ItemsControl IsVisible="{Binding IsCapitalMarketsMenuExpanded}" ItemsSource="{Binding CapitalMarketsMenuItems}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:WealthMenuItemViewModel">
+                                    <Button Classes="asset-subitem" Classes.active="{Binding IsActive}"
+                                            Content="{Binding Label}"
+                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenWealthCategoryCommand}"
+                                            CommandParameter="{Binding Key}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- 4. Emtia & Değerli Madenler -->
+                        <Button Classes="asset-group" Classes.expanded="{Binding IsCommoditiesMenuExpanded}"
+                                Command="{Binding ToggleCommoditiesMenuCommand}">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                <TextBlock Text="{Binding CommoditiesMenuChevron}" FontSize="11" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="Emtia &amp; Madenler" VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+                        <ItemsControl IsVisible="{Binding IsCommoditiesMenuExpanded}" ItemsSource="{Binding CommoditiesMenuItems}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:WealthMenuItemViewModel">
+                                    <Button Classes="asset-subitem" Classes.active="{Binding IsActive}"
+                                            Content="{Binding Label}"
+                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenWealthCategoryCommand}"
+                                            CommandParameter="{Binding Key}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- 5. Uzun Vadeli Birikim & Alternatif -->
+                        <Button Classes="asset-group" Classes.expanded="{Binding IsAlternativeMenuExpanded}"
+                                Command="{Binding ToggleAlternativeMenuCommand}">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                <TextBlock Text="{Binding AlternativeMenuChevron}" FontSize="11" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="Uzun Vadeli &amp; Alternatif" VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+                        <ItemsControl IsVisible="{Binding IsAlternativeMenuExpanded}" ItemsSource="{Binding AlternativeMenuItems}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:WealthMenuItemViewModel">
+                                    <Button Classes="asset-subitem" Classes.active="{Binding IsActive}"
+                                            Content="{Binding Label}"
+                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenWealthCategoryCommand}"
+                                            CommandParameter="{Binding Key}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- 6. Hesaplayıcı, Borç & API Kısayolları -->
+                        <Border Margin="14,6,14,2" BorderThickness="0,1,0,0"
+                                BorderBrush="{StaticResource CardBorderBrush}" Padding="0,6,0,0">
+                            <ItemsControl ItemsSource="{Binding WealthUtilityMenuItems}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:WealthMenuItemViewModel">
+                                        <Button Classes="asset-subitem" Padding="14,6,12,6" Margin="0,1"
+                                                Classes.active="{Binding IsActive}"
+                                                Content="{Binding Label}"
+                                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenWealthCategoryCommand}"
+                                                CommandParameter="{Binding Key}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
             </DockPanel>
         </Border>
 
@@ -177,15 +322,19 @@
                         <Border Classes="offline" VerticalAlignment="Center" IsVisible="{Binding Errors.IsOffline}">
                             <TextBlock Text="{Binding OfflineWarning}" />
                         </Border>
+                        <Button Classes="secondary" Content="Rehber" Padding="10,5" FontSize="12"
+                                Command="{Binding Guide.OpenPromptCommand}"
+                                ToolTip.Tip="Nasıl çalışır? Adım adım rehberi başlat"
+                                VerticalAlignment="Center" />
                         <TextBlock Text="{Binding DataSources.LastUpdatedText}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
-                        <Button Classes="accent" Content="Verileri Güncelle"
-                                Command="{Binding DataSources.SyncAllCommand}"
-                                IsVisible="{Binding !DataSources.IsSyncing}"
-                                VerticalAlignment="Center" />
-                        <Button Classes="secondary" Content="İptal"
-                                Command="{Binding DataSources.CancelSyncCommand}"
-                                IsVisible="{Binding DataSources.IsSyncing}"
-                                VerticalAlignment="Center" />
+                        <Panel x:Name="GuideTargetSyncButton" VerticalAlignment="Center">
+                            <Button Classes="accent" Content="Verileri Güncelle"
+                                    Command="{Binding DataSources.SyncAllCommand}"
+                                    IsVisible="{Binding !DataSources.IsSyncing}" />
+                            <Button Classes="secondary" Content="İptal"
+                                    Command="{Binding DataSources.CancelSyncCommand}"
+                                    IsVisible="{Binding DataSources.IsSyncing}" />
+                        </Panel>
                     </StackPanel>
                 </Grid>
 
@@ -211,13 +360,13 @@
                     </Grid>
                 </Border>
 
-                <Carousel SelectedIndex="{Binding SelectedPageIndex}" Margin="28,0,28,14">
+                <Carousel x:Name="GuideTargetMainContent" SelectedIndex="{Binding SelectedPageIndex}" Margin="28,0,28,14">
 
                     <!-- Genel Bakış -->
                     <Grid RowDefinitions="Auto,*,300">
 
                         <!-- Üst şerit: hisseler, son kapanış, değişim ve son 30 günün mini grafiği -->
-                        <Border Classes="card" Padding="6">
+                        <Border x:Name="GuideTargetTicker" Classes="card" Padding="6">
                             <ListBox Classes="ticker"
                                      ItemsSource="{Binding StockList.Stocks}"
                                      SelectedItem="{Binding StockList.SelectedStock}"
@@ -225,7 +374,7 @@
                                      ScrollViewer.VerticalScrollBarVisibility="Disabled">
                                 <ListBox.ItemsPanel>
                                     <ItemsPanelTemplate>
-                                        <StackPanel Orientation="Horizontal" Spacing="4" />
+                                        <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,0,12" />
                                     </ItemsPanelTemplate>
                                 </ListBox.ItemsPanel>
                                 <ListBox.ItemTemplate>
@@ -245,11 +394,11 @@
                         </Border>
 
                         <!-- Mum + hacim grafiği (UI-03) -->
-                        <views:PriceChartView Grid.Row="1" DataContext="{Binding Chart}" Margin="0,16,0,16" />
+                        <views:PriceChartView x:Name="GuideTargetChart" Grid.Row="1" DataContext="{Binding Chart}" Margin="0,16,0,16" />
 
                         <Grid Grid.Row="2" ColumnDefinitions="*,340">
                             <!-- Haber başlıkları, duygu etiketleri ve günlük duygu skoru (UI-04, UI-05 · Kadir Efe) -->
-                            <Border Classes="card" Padding="16,14" Margin="0,0,16,0">
+                            <Border x:Name="GuideTargetNews" Classes="card" Padding="16,14" Margin="0,0,16,0">
                                 <DockPanel>
                                     <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12" Margin="0,0,0,8">
                                         <StackPanel>
@@ -312,7 +461,7 @@
                                 </DockPanel>
                             </Border>
                             <!-- Ertesi gün yön tahmini ve Model A / B özeti (UI-06 · Ali) -->
-                            <Border Grid.Column="1" Classes="card" Padding="16,14">
+                            <Border x:Name="GuideTargetPrediction" Grid.Column="1" Classes="card" Padding="16,14">
                                 <ScrollViewer>
                                     <StackPanel Spacing="10">
                                         <Grid ColumnDefinitions="*,Auto">
@@ -373,14 +522,14 @@
                     <!-- Model A / Model B karşılaştırması, temel çizgiler ve hisse bazlı sonuçlar (UI-07 · Ali) -->
                     <Border Classes="card" Padding="28,24">
                         <ScrollViewer>
-                            <StackPanel Spacing="18" MaxWidth="860" HorizontalAlignment="Left">
+                            <StackPanel Spacing="18" MaxWidth="1040" HorizontalAlignment="Stretch">
                                 <StackPanel Spacing="4">
                                     <TextBlock Text="Model A (yalnızca fiyat) ile Model B (fiyat + duygu)" Classes="card-title" FontSize="18" />
                                     <TextBlock Text="{Binding Prediction.TestPeriodText}" Classes="muted" FontSize="12" />
                                 </StackPanel>
 
                                 <Border Classes="inset" Padding="20,14">
-                                    <Grid ColumnDefinitions="2.2*,1*,1*,1*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+                                    <Grid ColumnDefinitions="2.5*,1*,1*,1*" ColumnSpacing="20" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
                                         <TextBlock Text="Model / Temel Çizgi" Classes="muted" FontWeight="SemiBold" Margin="0,0,0,10" />
                                         <TextBlock Grid.Column="1" Text="Doğruluk" Classes="muted" FontWeight="SemiBold" HorizontalAlignment="Right" Margin="0,0,0,10" />
                                         <TextBlock Grid.Column="2" Text="F1" Classes="muted" FontWeight="SemiBold" HorizontalAlignment="Right" Margin="0,0,0,10" />
@@ -417,11 +566,14 @@
                                     </Grid>
                                 </Border>
 
+                                <!-- Tahmin geçmişi grafiği ve tablosu (UI-12) -->
+                                <views:PredictionHistoryChartView DataContext="{Binding Prediction}" />
+
                                 <!-- Hisse bazında test performansı -->
                                 <Border Classes="inset" Padding="20,14" IsVisible="{Binding Prediction.HasStockBreakdown}">
                                     <StackPanel Spacing="10">
                                         <TextBlock Text="Hisse Bazında Test Performansı" FontWeight="SemiBold" FontSize="14" />
-                                        <Grid ColumnDefinitions="1.2*,1*,1*,1*,1*">
+                                        <Grid ColumnDefinitions="1.2*,1*,1*,1*,1.1*" ColumnSpacing="16">
                                             <TextBlock Text="Hisse" Classes="muted" FontWeight="SemiBold" />
                                             <TextBlock Grid.Column="1" Text="Test Örnek" Classes="muted" FontWeight="SemiBold" HorizontalAlignment="Right" />
                                             <TextBlock Grid.Column="2" Text="Model A" Classes="muted" FontWeight="SemiBold" HorizontalAlignment="Right" />
@@ -433,7 +585,7 @@
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:HisseKarsilastirmaItemViewModel">
                                                     <Border BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,8">
-                                                        <Grid ColumnDefinitions="1.2*,1*,1*,1*,1*">
+                                                        <Grid ColumnDefinitions="1.2*,1*,1*,1*,1.1*" ColumnSpacing="16">
                                                             <TextBlock Text="{Binding Sembol}" FontWeight="Bold" />
                                                             <TextBlock Grid.Column="1" Text="{Binding OrnekText}" Classes="muted" HorizontalAlignment="Right" />
                                                             <TextBlock Grid.Column="2" Text="{Binding ModelAText}" HorizontalAlignment="Right" />
@@ -448,15 +600,16 @@
                                     </StackPanel>
                                 </Border>
 
-                                <!-- Tahmin geçmişi grafiği ve tablosu (UI-12) -->
-                                <views:PredictionHistoryChartView DataContext="{Binding Prediction}" />
-
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <TextBlock Text="Son eğitim:" Classes="muted" FontSize="12" />
                                     <TextBlock Text="{Binding Prediction.TrainedAtText}" FontSize="12" FontWeight="SemiBold" />
                                 </StackPanel>
-                                <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
-                                           Text="Veritabanından eğitim: dotnet run --project src/BorsaTahmin.Trainer -- train-direction" />
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                    <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"
+                                               Text="Veritabanından eğitim: dotnet run --project src/BorsaTahmin.Trainer -- train-direction" />
+                                    <Button Grid.Column="1" Classes="link" Content="Tüm formüller ve hesaplama yöntemi →"
+                                            Command="{Binding OpenMethodologyCommand}" FontSize="12" VerticalAlignment="Center" />
+                                </Grid>
                             </StackPanel>
                         </ScrollViewer>
                     </Border>
@@ -464,7 +617,7 @@
                     <!-- Veri Kaynakları (UI-01, UI-08 · Alperen) -->
                     <Border Classes="card" Padding="28,24">
                         <ScrollViewer>
-                            <StackPanel Spacing="18" MaxWidth="820" HorizontalAlignment="Left">
+                            <StackPanel Spacing="18" MaxWidth="1040" HorizontalAlignment="Stretch">
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                                     <StackPanel Spacing="4">
                                         <TextBlock Text="Veri Kaynakları ve Senkronizasyon" Classes="card-title" FontSize="18" />
@@ -504,7 +657,7 @@
 
                                 <Border Classes="inset" Padding="20,14">
                                     <StackPanel Spacing="10">
-                                        <Grid ColumnDefinitions="2*,1.5*,1*,1.5*">
+                                        <Grid ColumnDefinitions="1.3*,1.4*,0.9*,2.4*" ColumnSpacing="16">
                                             <TextBlock Text="Kaynak" Classes="muted" FontWeight="SemiBold" />
                                             <TextBlock Grid.Column="1" Text="Son Başarılı Çekim" Classes="muted" FontWeight="SemiBold" />
                                             <TextBlock Grid.Column="2" Text="Kayıt" Classes="muted" FontWeight="SemiBold" HorizontalAlignment="Right" />
@@ -515,12 +668,13 @@
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:DataSourceStatusItemViewModel">
                                                     <Border BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,10">
-                                                        <Grid ColumnDefinitions="2*,1.5*,1*,1.5*">
+                                                        <Grid ColumnDefinitions="1.3*,1.4*,0.9*,2.4*" ColumnSpacing="16">
                                                             <TextBlock Text="{Binding Source}" FontWeight="SemiBold" />
                                                             <TextBlock Grid.Column="1" Text="{Binding LastSuccessText}" Classes="muted" />
                                                             <TextBlock Grid.Column="2" Text="{Binding RecordCountText}" HorizontalAlignment="Right" />
                                                             <TextBlock Grid.Column="3" Text="{Binding StateText}" HorizontalAlignment="Right"
-                                                                       Classes.down="{Binding HasError}" TextTrimming="CharacterEllipsis" />
+                                                                       Classes.up="{Binding IsReady}" Classes.down="{Binding HasError}"
+                                                                       ToolTip.Tip="{Binding StateText}" TextTrimming="CharacterEllipsis" />
                                                         </Grid>
                                                     </Border>
                                                 </DataTemplate>
@@ -543,6 +697,12 @@
                     <!-- Portföy (simülasyon alım–satım ve pozisyon takibi) -->
                     <views:PortfolioView DataContext="{Binding Portfolio}" />
 
+                    <!-- Varlıklarım (çoklu varlık, çoklu para birimi, mevduat/BES, borç/kredi, API bağlantıları) -->
+                    <views:WealthView DataContext="{Binding Wealth}" />
+
+                    <!-- Hesaplamalar & Formüller (duygu skoru, teknik göstergeler, SSA, yön tahmini ve K/Z metodolojisi) -->
+                    <views:MethodologyView DataContext="{Binding Methodology}" />
+
                 </Carousel>
             </DockPanel>
 
@@ -552,14 +712,102 @@
                     <views:AssistantView DataContext="{Binding Assistant}" />
                 </Panel>
                 <Panel HorizontalAlignment="Right">
-                    <controls:ParticleEmitter Margin="-90" IsEmitting="{Binding !Assistant.IsOpen}" />
-                    <Button Classes="fab" Command="{Binding Assistant.ToggleCommand}" ToolTip.Tip="Asistan">
+                    <controls:ParticleEmitter Margin="-90">
+                        <controls:ParticleEmitter.IsEmitting>
+                            <MultiBinding Converter="{x:Static conv:BoolConverters.And}">
+                                <Binding Path="!Assistant.IsOpen" />
+                                <Binding ElementName="AssistantFab" Path="IsPointerOver" />
+                            </MultiBinding>
+                        </controls:ParticleEmitter.IsEmitting>
+                    </controls:ParticleEmitter>
+                    <Button x:Name="AssistantFab" Classes="fab" Command="{Binding Assistant.ToggleCommand}" ToolTip.Tip="Asistan">
                         <PathIcon Data="{StaticResource IconChat}" Width="22" Height="22" />
                     </Button>
                 </Panel>
             </StackPanel>
         </Grid>
         </Grid>
+
+        <!-- ===================== Etkileşimli Uygulama Rehberi (Enter ile adımla) ===================== -->
+        <Panel x:Name="GuideOverlayRoot">
+            <Panel.IsVisible>
+                <MultiBinding Converter="{x:Static conv:BoolConverters.And}">
+                    <Binding Path="Auth.IsAuthenticated" />
+                    <Binding Path="Guide.IsVisible" />
+                </MultiBinding>
+            </Panel.IsVisible>
+
+            <!-- Arka plan karartma + aktif hedef açıklığı -->
+            <controls:GuideSpotlightOverlay x:Name="GuideSpotlight" />
+
+            <!-- Tur açıkken alttaki UI elemanlarına yanlış tıklamayı engeller -->
+            <Border Background="Transparent" IsHitTestVisible="True" />
+
+            <!-- 1. Karşılama Sorusu: "Nasıl çalışır öğrenmek ister misiniz?" -->
+            <Border IsVisible="{Binding Guide.IsPromptPhase}"
+                    Width="480" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Background="#F51E1F24" BorderBrush="#669EEADF" BorderThickness="1.5"
+                    CornerRadius="16" Padding="26,24" BoxShadow="0 24 60 0 #C0000000">
+                <StackPanel Spacing="14">
+                    <Border Classes="badge pozitif" HorizontalAlignment="Left">
+                        <TextBlock Text="Hızlı Başlangıç Rehberi" />
+                    </Border>
+                    <TextBlock Text="Nasıl çalışır öğrenmek ister misiniz?" FontSize="22" FontWeight="Bold" TextWrapping="Wrap" />
+                    <TextBlock Text="Borsa Yön Tahmin'in grafiklerini, Türkçe haber duygu analizini, yapay zeka yön tahminlerini, portföyü ve asistanı adım adım gezelim. Başlamak ve her adımda ilerlemek için Enter tuşuna basmanız yeterli."
+                               Classes="muted" FontSize="13" TextWrapping="Wrap" LineHeight="20" />
+                    <Border Classes="inset" Padding="12,9">
+                        <TextBlock Text="Klavye kısayolları: Enter = Başla / İleri   ·   ← = Geri   ·   Esc = Kapat"
+                                   FontSize="11" Foreground="{StaticResource MintBrush}" HorizontalAlignment="Center" />
+                    </Border>
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" Margin="0,4,0,0">
+                        <Panel />
+                        <Button Grid.Column="1" Classes="secondary" Content="Şimdi Geç (Esc)"
+                                Command="{Binding Guide.SkipOrCloseCommand}" Padding="14,9" />
+                        <Button Grid.Column="2" Classes="accent" Content="Evet, Öğren (Enter)"
+                                Command="{Binding Guide.AcceptTourCommand}" Padding="18,9" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- 2. Adım Adım Yüzen Açıklama Kartı -->
+            <Canvas IsVisible="{Binding Guide.IsTourPhase}">
+                <Border x:Name="GuideStepCard" Width="390"
+                        Background="#F51E1F24" BorderBrush="#669EEADF" BorderThickness="1.5"
+                        CornerRadius="14" Padding="20,18" BoxShadow="0 18 48 0 #CC000000">
+                    <StackPanel Spacing="11">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <Border Classes="badge pozitif" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Guide.CurrentBadge}" />
+                            </Border>
+                            <TextBlock Grid.Column="1" Text="{Binding Guide.StepCounterText}"
+                                       Classes="muted" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <ProgressBar Minimum="0" Maximum="100" Value="{Binding Guide.ProgressPercent}" Height="4" />
+
+                        <TextBlock Text="{Binding Guide.CurrentTitle}" FontSize="17" FontWeight="Bold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Guide.CurrentDescription}" Classes="muted" FontSize="12.5"
+                                   TextWrapping="Wrap" LineHeight="19" />
+
+                        <Border Classes="inset" Padding="10,6">
+                            <TextBlock Text="Sonraki adım için Enter tuşuna basın   ·   ← Geri   ·   Esc Kapat"
+                                       FontSize="10.5" Foreground="{StaticResource MintBrush}" HorizontalAlignment="Center" />
+                        </Border>
+
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" Margin="0,2,0,0">
+                            <Button Classes="secondary" Content="Geri"
+                                    Command="{Binding Guide.PreviousStepCommand}"
+                                    IsEnabled="{Binding Guide.CanGoBack}" Padding="12,7" FontSize="12" />
+                            <Panel Grid.Column="1" />
+                            <Button Grid.Column="2" Classes="link" Content="Kapat (Esc)"
+                                    Command="{Binding Guide.SkipOrCloseCommand}" Padding="8,7" FontSize="12" />
+                            <Button Grid.Column="3" Classes="accent" Content="{Binding Guide.NextButtonText}"
+                                    Command="{Binding Guide.NextStepCommand}" Padding="16,7" FontSize="12" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </Canvas>
+        </Panel>
 
         <Panel IsVisible="{Binding !Auth.IsAuthenticated}">
             <views:AuthView DataContext="{Binding Auth}" />

@@ -1,0 +1,235 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BorsaTahmin.App.ViewModels"
+             x:Class="BorsaTahmin.App.Views.MethodologyView"
+             x:DataType="vm:MethodologyViewModel">
+
+    <Border Classes="card" Padding="24,20">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="18" MaxWidth="1120" HorizontalAlignment="Stretch">
+
+                <!-- Üst Başlık & Canlı Döküm Hisse Seçici -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="4" VerticalAlignment="Center">
+                        <TextBlock Text="Matematiksel Hesaplamalar &amp; Duygu Metodolojisi" Classes="card-title" FontSize="18" />
+                        <TextBlock Text="Günlük duygu skoru, teknik göstergeler, SSA trendi, yön modelleri ve çoklu varlık K/Z hesaplamalarının canlı dökümü ve formülleri"
+                                   Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <TextBlock Text="Örnek Hisse:" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                        <ComboBox Classes="auth-select" ItemsSource="{Binding AvailableSymbols}"
+                                  SelectedItem="{Binding SelectedSymbol}" Width="120" />
+                        <Button Classes="secondary" Content="Yenile"
+                                Command="{Binding RefreshCommand}" Padding="12,7" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Kategori Filtre Sekmeleri -->
+                <Border Background="#1A1B20" BorderBrush="{StaticResource CardBorderBrush}"
+                        BorderThickness="1" CornerRadius="9" Padding="4" HorizontalAlignment="Left">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <Button Classes="auth-tab" Classes.active="{Binding IsAllTab}"
+                                Content="Tümü" Command="{Binding SelectAllTabCommand}" Padding="14,7" />
+                        <Button Classes="auth-tab" Classes.active="{Binding IsSentimentTab}"
+                                Content="Duygu Analizi" Command="{Binding SelectSentimentTabCommand}" Padding="14,7" />
+                        <Button Classes="auth-tab" Classes.active="{Binding IsTechnicalTab}"
+                                Content="Teknik &amp; SSA" Command="{Binding SelectTechnicalTabCommand}" Padding="14,7" />
+                        <Button Classes="auth-tab" Classes.active="{Binding IsPredictionTab}"
+                                Content="Yön Tahmini" Command="{Binding SelectPredictionTabCommand}" Padding="14,7" />
+                        <Button Classes="auth-tab" Classes.active="{Binding IsPortfolioTab}"
+                                Content="Portföy &amp; K/Z" Command="{Binding SelectPortfolioTabCommand}" Padding="14,7" />
+                        <Button Classes="auth-tab" Classes.active="{Binding IsWealthMathTab}"
+                                Content="Mevduat, BES &amp; Altın" Command="{Binding SelectWealthMathTabCommand}" Padding="14,7" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Seçili Hisse Canlı Hesaplama Dökümü -->
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="14" IsVisible="{Binding ShowLivePanels}">
+
+                    <!-- Sol Kart: Canlı Duygu Skoru Dökümü -->
+                    <Border Grid.Column="0" Grid.ColumnSpan="{Binding LiveSentimentColumnSpan}"
+                            Classes="inset" Padding="18,16" IsVisible="{Binding ShowLiveSentimentPanel}">
+                        <StackPanel Spacing="12">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="Canlı Duygu Skoru Dökümü" FontSize="15" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding LiveSentimentHeaderText}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                                    <Border Background="#181A20" BorderBrush="{StaticResource CardBorderBrush}"
+                                            BorderThickness="1" CornerRadius="8" Padding="10,6">
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="Günlük S_d" Classes="muted" FontSize="10" />
+                                            <TextBlock Text="{Binding LiveDailyScoreText}" FontSize="14" FontWeight="Bold"
+                                                       Foreground="{StaticResource MintBrush}" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Background="#181A20" BorderBrush="{StaticResource CardBorderBrush}"
+                                            BorderThickness="1" CornerRadius="8" Padding="10,6">
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="EMA₃ (3g)" Classes="muted" FontSize="10" />
+                                            <TextBlock Text="{Binding LiveEma3Text}" FontSize="14" FontWeight="Bold"
+                                                       Foreground="{StaticResource LimeBrush}" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+
+                            <Border Background="#16171C" BorderBrush="{StaticResource MintBrush}"
+                                    BorderThickness="3,0,0,0" CornerRadius="6" Padding="12,9">
+                                <TextBlock Text="{Binding LiveSentimentEquationText}"
+                                           FontFamily="Consolas,Menlo,monospace" FontSize="12"
+                                           Foreground="{StaticResource MintBrush}" TextWrapping="Wrap" />
+                            </Border>
+
+                            <TextBlock IsVisible="{Binding !HasLiveHeadlines}" Classes="muted" FontSize="12" TextWrapping="Wrap"
+                                       Text="Bu hisse için henüz skorlanmış haber kaydı yok. Verileri Güncelle çalıştırıldığında her haberin P_poz − P_neg katkısı burada satır satır listelenir." />
+
+                            <ItemsControl ItemsSource="{Binding LiveSentimentHeadlines}" IsVisible="{Binding HasLiveHeadlines}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:LiveSentimentHeadlineItem">
+                                        <Border Classes="news-row">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                                <StackPanel Spacing="3">
+                                                    <TextBlock Text="{Binding Headline}" FontSize="12.5" TextWrapping="Wrap" MaxLines="2" />
+                                                    <TextBlock Text="{Binding ProbabilitiesText}" Classes="muted" FontSize="11"
+                                                               FontFamily="Consolas,Menlo,monospace" />
+                                                    <TextBlock Text="{Binding NoteText}" Classes="muted" FontSize="10.5" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                    <Border Classes="badge" HorizontalAlignment="Right"
+                                                            Classes.pozitif="{Binding IsPositive}" Classes.negatif="{Binding IsNegative}">
+                                                        <TextBlock Text="{Binding LabelText}" />
+                                                    </Border>
+                                                    <TextBlock Text="{Binding DiffText}" FontSize="12" FontWeight="Bold"
+                                                               FontFamily="Consolas,Menlo,monospace" HorizontalAlignment="Right"
+                                                               Classes.up="{Binding IsPositive}" Classes.down="{Binding IsNegative}" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Sağ Kart: Canlı Teknik Gösterge & SSA Dökümü -->
+                    <Border Grid.Column="{Binding LiveTechnicalColumn}" Grid.ColumnSpan="{Binding LiveTechnicalColumnSpan}"
+                            Classes="inset" Padding="18,16" IsVisible="{Binding ShowLiveTechnicalPanel}">
+                        <StackPanel Spacing="12">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="Canlı Teknik Göstergeler &amp; SSA" FontSize="15" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding LiveTechnicalHeaderText}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                                    <Border Background="#181A20" BorderBrush="{StaticResource CardBorderBrush}"
+                                            BorderThickness="1" CornerRadius="8" Padding="10,6">
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="Son Kapanış" Classes="muted" FontSize="10" />
+                                            <TextBlock Text="{Binding LiveCloseText}" FontSize="13.5" FontWeight="Bold" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Background="#181A20" BorderBrush="{StaticResource CardBorderBrush}"
+                                            BorderThickness="1" CornerRadius="8" Padding="10,6">
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="Günlük Getiri" Classes="muted" FontSize="10" />
+                                            <TextBlock Text="{Binding LiveDailyReturnText}" FontSize="13.5" FontWeight="Bold"
+                                                       Foreground="{StaticResource MintBrush}" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+
+                            <TextBlock Text="{Binding LiveTechnicalStatusText}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
+
+                            <ItemsControl ItemsSource="{Binding LiveTechnicalMetrics}" IsVisible="{Binding HasLiveTechnicalMetrics}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:LiveMetricItem">
+                                        <Border Classes="news-row">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                                <StackPanel Spacing="2">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                        <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" />
+                                                        <TextBlock Text="{Binding FormulaHint}" Classes="muted" FontSize="11"
+                                                                   FontFamily="Consolas,Menlo,monospace" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding DetailText}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" Text="{Binding ValueText}" FontSize="13" FontWeight="Bold"
+                                                           FontFamily="Consolas,Menlo,monospace"
+                                                           Foreground="{StaticResource MintBrush}" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Formül Bölümleri -->
+                <ItemsControl ItemsSource="{Binding VisibleSections}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:FormulaSectionViewModel">
+                            <StackPanel Spacing="10" Margin="0,4,0,8">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                    <Border Classes="badge pozitif" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Badge}" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                        <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="Bold" />
+                                        <TextBlock Text="{Binding Subtitle}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <ItemsControl ItemsSource="{Binding Items}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:FormulaItemViewModel">
+                                            <Border Classes="inset" Padding="18,14" Margin="0,0,0,8">
+                                                <StackPanel Spacing="8">
+                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                                        <TextBlock Text="{Binding Title}" FontSize="14.5" FontWeight="SemiBold" />
+                                                        <Border Grid.Column="1" Classes="badge pozitif" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Tag}" />
+                                                        </Border>
+                                                    </Grid>
+
+                                                    <!-- Formül Kutusu -->
+                                                    <Border Background="#16171C" BorderBrush="{StaticResource MintBrush}"
+                                                            BorderThickness="3,0,0,0" CornerRadius="6" Padding="14,10">
+                                                        <TextBlock Text="{Binding Formula}"
+                                                                   FontFamily="Consolas,Menlo,monospace" FontSize="13"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{StaticResource MintBrush}"
+                                                                   TextWrapping="Wrap" />
+                                                    </Border>
+
+                                                    <TextBlock Text="{Binding Variables}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding Explanation}" FontSize="12.5" LineHeight="18" TextWrapping="Wrap" />
+
+                                                    <Border Background="#1B1D24" BorderBrush="{StaticResource CardBorderBrush}"
+                                                            BorderThickness="1" CornerRadius="6" Padding="10,7">
+                                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                                            <TextBlock Text="Örnek:" FontSize="11.5" FontWeight="SemiBold"
+                                                                       Foreground="{StaticResource LimeBrush}" VerticalAlignment="Top" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding Example}" FontSize="11.5"
+                                                                       Foreground="{StaticResource TextBrush}"
+                                                                       FontFamily="Consolas,Menlo,monospace" TextWrapping="Wrap" />
+                                                        </Grid>
+                                                    </Border>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+            </StackPanel>
+        </ScrollViewer>
+    </Border>
+</UserControl>

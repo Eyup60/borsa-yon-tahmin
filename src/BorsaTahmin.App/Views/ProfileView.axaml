@@ -62,9 +62,6 @@
                                           SelectedItem="{Binding FavoriteSymbol}" HorizontalAlignment="Stretch" />
                             </StackPanel>
 
-                            <CheckBox IsChecked="{Binding RememberMe}" Content="Oturumu açık tut"
-                                      Foreground="{StaticResource MutedBrush}" FontSize="12" />
-
                             <Border Classes="auth-feedback" Classes.error="{Binding IsProfileError}"
                                     IsVisible="{Binding HasProfileFeedback}">
                                 <TextBlock Text="{Binding ProfileFeedbackMessage}" />
@@ -105,6 +102,15 @@
                                          PlaceholderText="Yeni şifrenizi tekrar girin" />
                             </StackPanel>
 
+                            <!-- 2FA etkinken şifre değiştirme için ek güvence -->
+                            <StackPanel Spacing="6" IsVisible="{Binding IsTwoFactorEnabled}">
+                                <TextBlock Text="2FA Onayı (6 Haneli Kod)" FontSize="12"
+                                           FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
+                                <TextBox Classes="auth-input" Text="{Binding PasswordChangeTotpCode}"
+                                         PlaceholderText="000000" MaxLength="12"
+                                         FontFamily="Consolas,Menlo,monospace" />
+                            </StackPanel>
+
                             <Border Classes="auth-feedback" Classes.error="{Binding IsPasswordError}"
                                     IsVisible="{Binding HasPasswordFeedback}">
                                 <TextBlock Text="{Binding PasswordFeedbackMessage}" />
@@ -116,7 +122,151 @@
                     </Border>
                 </Grid>
 
-                <!-- Bölüm 3: Hesap Yönetimi -->
+                <!-- Bölüm 3: İki Aşamalı Doğrulama (2FA) -->
+                <Border Classes="inset" Padding="20,18">
+                    <StackPanel Spacing="14">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <StackPanel Spacing="4">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock Text="İki Aşamalı Doğrulama (2FA)"
+                                               FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <Border Classes="badge" Classes.pozitif="{Binding IsTwoFactorEnabled}"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding TwoFactorStatusBadgeText}" />
+                                    </Border>
+                                </StackPanel>
+                                <TextBlock Classes="muted" FontSize="12" IsVisible="{Binding IsTwoFactorEnabled}">
+                                    <Run Text="Etkinleştirme: " />
+                                    <Run Text="{Binding TwoFactorEnabledAtText}" />
+                                    <Run Text=" · " />
+                                    <Run Text="{Binding RecoveryCodesCountText}" />
+                                </TextBlock>
+                                <TextBlock Text="Google/Microsoft Authenticator ile 6 haneli doğrulama ekleyerek hesabınızı koruyun."
+                                           Classes="muted" FontSize="12" IsVisible="{Binding !IsTwoFactorEnabled}" TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <Button Grid.Column="1" Classes="accent" Content="{Binding StartTwoFactorSetupText}"
+                                    Command="{Binding BeginTwoFactorSetupCommand}"
+                                    IsVisible="{Binding CanStartTwoFactorSetup}" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <!-- Profil içi QR kurulum adımı -->
+                        <Border Classes="card" Padding="16,14" IsVisible="{Binding IsStartingTwoFactorSetup}">
+                            <StackPanel Spacing="12">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                                    <Border Background="#FFFFFF" CornerRadius="8" Padding="6" VerticalAlignment="Center">
+                                        <Image Source="{Binding SetupQrCodeBitmap}" Width="140" Height="140"
+                                               RenderOptions.BitmapInterpolationMode="None" />
+                                    </Border>
+
+                                    <StackPanel Grid.Column="1" Spacing="10" VerticalAlignment="Center">
+                                        <TextBlock Text="QR kodu Authenticator uygulamanızla okutun ve üretilen 6 haneli kodu girin:"
+                                                   Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                                        <Grid ColumnDefinitions="180,Auto,Auto" ColumnSpacing="8">
+                                            <TextBox Classes="auth-input" Text="{Binding SetupVerificationCode}"
+                                                     PlaceholderText="000000" MaxLength="7"
+                                                     FontFamily="Consolas,Menlo,monospace" HorizontalContentAlignment="Center" />
+                                            <Button Grid.Column="1" Classes="accent" Content="Etkinleştir"
+                                                    Command="{Binding ConfirmTwoFactorSetupCommand}" />
+                                            <Button Grid.Column="2" Classes="secondary" Content="İptal"
+                                                    Command="{Binding CancelTwoFactorSetupCommand}" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Tek kullanımlık kurtarma kodları (kurulum veya yenileme sonrası gösterilir) -->
+                        <Border Classes="card" Padding="14,12" IsVisible="{Binding HasLatestRecoveryCodes}">
+                            <StackPanel Spacing="8">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="Tek Kullanımlık Kurtarma Kodları (Güvenli bir yere kaydedin)"
+                                               FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <Button Grid.Column="1" Classes="secondary" Content="Kodları Kopyala"
+                                            Command="{Binding CopyProfileRecoveryCodesCommand}" FontSize="11" />
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding LatestRecoveryCodes}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Columns="4" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="x:String">
+                                            <TextBlock Text="{Binding}" FontFamily="Consolas,Menlo,monospace"
+                                                       FontSize="12" FontWeight="SemiBold"
+                                                       Foreground="{StaticResource MintBrush}" Margin="0,3" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 2FA Kurtarma Kodları & Güvenlik İşlemleri -->
+                        <Border Classes="card" Padding="14,12" IsVisible="{Binding IsTwoFactorEnabled}">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Kurtarma Kodları &amp; Güvenlik" FontSize="13" FontWeight="SemiBold" />
+                                    <TextBlock Text="Tek kullanımlık kurtarma kodlarını yenileyin veya iki aşamalı doğrulamayı kapatın."
+                                               Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <Button Classes="secondary" Content="Kurtarma Kodlarını Yenile"
+                                            Command="{Binding RequestRegenerateRecoveryCodesCommand}" />
+                                    <Button Classes="danger-outline" Content="2FA Kapat"
+                                            Command="{Binding RequestDisableTwoFactorCommand}" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <!-- 2FA Kapatma Step-Up Onayı -->
+                        <Border Classes="card" Padding="14,12" IsVisible="{Binding IsDisablingTwoFactor}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="2FA'yı Kapatmak İçin Doğrulama" FontSize="13" FontWeight="SemiBold" />
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                    <TextBox Classes="auth-input" Text="{Binding DisableTwoFactorPassword}"
+                                             PasswordChar="•" PlaceholderText="Mevcut şifreniz" />
+                                    <TextBox Grid.Column="1" Classes="auth-input" Text="{Binding DisableTwoFactorCode}"
+                                             PlaceholderText="6 haneli kod veya kurtarma kodu"
+                                             FontFamily="Consolas,Menlo,monospace" />
+                                </Grid>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Classes="danger-outline" Content="Kapatmayı Onayla"
+                                            Command="{Binding ConfirmDisableTwoFactorCommand}" />
+                                    <Button Classes="secondary" Content="Vazgeç"
+                                            Command="{Binding CancelDisableTwoFactorCommand}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Kurtarma Kodlarını Yenileme Step-Up Onayı -->
+                        <Border Classes="card" Padding="14,12" IsVisible="{Binding IsRegeneratingRecoveryCodes}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Kurtarma Kodlarını Yenilemek İçin Doğrulama" FontSize="13" FontWeight="SemiBold" />
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                    <TextBox Classes="auth-input" Text="{Binding RegeneratePassword}"
+                                             PasswordChar="•" PlaceholderText="Mevcut şifreniz" />
+                                    <TextBox Grid.Column="1" Classes="auth-input" Text="{Binding RegenerateTotpCode}"
+                                             PlaceholderText="6 haneli Authenticator kodu"
+                                             FontFamily="Consolas,Menlo,monospace" />
+                                </Grid>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Classes="accent" Content="Yeni Kodlar Üret"
+                                            Command="{Binding ConfirmRegenerateRecoveryCodesCommand}" />
+                                    <Button Classes="secondary" Content="Vazgeç"
+                                            Command="{Binding CancelRegenerateRecoveryCodesCommand}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Classes="auth-feedback" Classes.error="{Binding IsTwoFactorError}"
+                                IsVisible="{Binding HasTwoFactorFeedback}">
+                            <TextBlock Text="{Binding TwoFactorFeedbackMessage}" TextWrapping="Wrap" />
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- Bölüm 4: Hesap Yönetimi -->
                 <Border Classes="inset" Padding="16,14">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                         <StackPanel Spacing="3" VerticalAlignment="Center">

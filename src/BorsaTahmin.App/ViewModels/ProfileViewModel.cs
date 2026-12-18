@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Globalization;
+using Avalonia.Media.Imaging;
 using BorsaTahmin.App.Services;
 using BorsaTahmin.Core.Options;
+using BorsaTahmin.Core.Wealth;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
@@ -9,7 +11,7 @@ using Microsoft.Extensions.Options;
 
 namespace BorsaTahmin.App.ViewModels;
 
-/// <summary>Giriş yapıldıktan sonra erişilen kullanıcı profil ve hesap yönetimi ekranı.</summary>
+/// <summary>Giriş yapıldıktan sonra erişilen kullanıcı profil, 2FA ve hesap yönetimi ekranı.</summary>
 public sealed partial class ProfileViewModel : ObservableObject
 {
     private const int MinPasswordLength = 6;
@@ -19,6 +21,8 @@ public sealed partial class ProfileViewModel : ObservableObject
     private readonly IAuthService _authService;
     private readonly IUserSettingsStore _settingsStore;
     private readonly IPortfolioService? _portfolioService;
+    private readonly IWealthRepository? _wealthRepository;
+    private readonly ISecureApiConnectionStore? _apiConnectionStore;
     private readonly ILogger<ProfileViewModel> _logger;
 
     public ProfileViewModel(
@@ -27,12 +31,16 @@ public sealed partial class ProfileViewModel : ObservableObject
         IUserSettingsStore settingsStore,
         IOptions<AppOptions> options,
         ILogger<ProfileViewModel> logger,
-        IPortfolioService? portfolioService = null)
+        IPortfolioService? portfolioService = null,
+        IWealthRepository? wealthRepository = null,
+        ISecureApiConnectionStore? apiConnectionStore = null)
     {
         _auth = auth;
         _authService = authService;
         _settingsStore = settingsStore;
         _portfolioService = portfolioService;
+        _wealthRepository = wealthRepository;
+        _apiConnectionStore = apiConnectionStore;
         _logger = logger;
 
         AvailableSymbols = options.Value.Stocks.Select(s => s.Symbol).ToList();
@@ -44,6 +52,8 @@ public sealed partial class ProfileViewModel : ObservableObject
             Load();
         }
     }
+
+    public Action<string>? CopyToClipboard { get; set; }
 
     public IReadOnlyList<string> AvailableSymbols { get; }
 
@@ -64,9 +74,6 @@ public sealed partial class ProfileViewModel : ObservableObject
     private string? _favoriteSymbol;
 
     [ObservableProperty]
-    private bool _rememberMe;
-
-    [ObservableProperty]
     private string _createdAtText = "—";
 
     [ObservableProperty]
@@ -82,12 +89,87 @@ public sealed partial class ProfileViewModel : ObservableObject
     private string _confirmNewPassword = "";
 
     [ObservableProperty]
+    private string _passwordChangeTotpCode = "";
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PasswordMaskChar), nameof(PasswordToggleText))]
     private bool _showPasswords;
 
     public char PasswordMaskChar => ShowPasswords ? '\0' : '•';
 
     public string PasswordToggleText => ShowPasswords ? "Gizle" : "Göster";
+
+    // ─── 2FA Güvenlik Durumu ───
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(
+        nameof(TwoFactorStatusBadgeText),
+        nameof(CanStartTwoFactorSetup))]
+    private bool _isTwoFactorEnabled;
+
+    public string TwoFactorStatusBadgeText => IsTwoFactorEnabled ? "2FA Etkin" : "2FA Kapalı";
+
+    [ObservableProperty]
+    private string _twoFactorEnabledAtText = "—";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RecoveryCodesCountText))]
+    private int _remainingRecoveryCodes;
+
+    public string RecoveryCodesCountText => $"{RemainingRecoveryCodes} tek kullanımlık kurtarma kodu kaldı";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(
+        nameof(StartTwoFactorSetupText),
+        nameof(CanStartTwoFactorSetup))]
+    private bool _isStartingTwoFactorSetup;
+
+    public bool CanStartTwoFactorSetup => !IsTwoFactorEnabled && !IsStartingTwoFactorSetup;
+
+    public string StartTwoFactorSetupText => "2FA Kurulumunu Başlat (QR)";
+
+    [ObservableProperty]
+    private WriteableBitmap? _setupQrCodeBitmap;
+
+    internal string? PendingSetupSecretBase32 { get; private set; }
+
+    [ObservableProperty]
+    private string _setupVerificationCode = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLatestRecoveryCodes))]
+    private IReadOnlyList<string> _latestRecoveryCodes = [];
+
+    public bool HasLatestRecoveryCodes => LatestRecoveryCodes.Count > 0;
+
+    [ObservableProperty]
+    private bool _isDisablingTwoFactor;
+
+    [ObservableProperty]
+    private string _disableTwoFactorPassword = "";
+
+    [ObservableProperty]
+    private string _disableTwoFactorCode = "";
+
+    [ObservableProperty]
+    private bool _isRegeneratingRecoveryCodes;
+
+    [ObservableProperty]
+    private string _regeneratePassword = "";
+
+    [ObservableProperty]
+    private string _regenerateTotpCode = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTwoFactorFeedback))]
+    private string? _twoFactorFeedbackMessage;
+
+    [ObservableProperty]
+    private bool _isTwoFactorError;
+
+    public bool HasTwoFactorFeedback => !string.IsNullOrWhiteSpace(TwoFactorFeedbackMessage);
+
+    // ─── Geri Bildirim & İşlem Durumu ───
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasProfileFeedback))]
@@ -114,6 +196,10 @@ public sealed partial class ProfileViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(SaveProfileCommand))]
     [NotifyCanExecuteChangedFor(nameof(ChangePasswordCommand))]
     [NotifyCanExecuteChangedFor(nameof(ConfirmDeleteAccountCommand))]
+    [NotifyCanExecuteChangedFor(nameof(BeginTwoFactorSetupCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConfirmTwoFactorSetupCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConfirmDisableTwoFactorCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConfirmRegenerateRecoveryCodesCommand))]
     private bool _isBusy;
 
     public string HeaderName
@@ -144,7 +230,20 @@ public sealed partial class ProfileViewModel : ObservableObject
         CurrentPassword = "";
         NewPassword = "";
         ConfirmNewPassword = "";
+        PasswordChangeTotpCode = "";
         ShowPasswords = false;
+
+        IsStartingTwoFactorSetup = false;
+        ReplaceSetupQrBitmap(null);
+        PendingSetupSecretBase32 = null;
+        SetupVerificationCode = "";
+        LatestRecoveryCodes = [];
+        IsDisablingTwoFactor = false;
+        DisableTwoFactorPassword = "";
+        DisableTwoFactorCode = "";
+        IsRegeneratingRecoveryCodes = false;
+        RegeneratePassword = "";
+        RegenerateTotpCode = "";
 
         var activeEmail = _auth.CurrentUserEmail;
         if (string.IsNullOrWhiteSpace(activeEmail))
@@ -153,9 +252,11 @@ public sealed partial class ProfileViewModel : ObservableObject
             DisplayName = "";
             Note = "";
             FavoriteSymbol = AvailableSymbols.FirstOrDefault();
-            RememberMe = false;
             CreatedAtText = "—";
             LastLoginAtText = "—";
+            IsTwoFactorEnabled = false;
+            TwoFactorEnabledAtText = "—";
+            RemainingRecoveryCodes = 0;
             return;
         }
 
@@ -182,7 +283,23 @@ public sealed partial class ProfileViewModel : ObservableObject
             LastLoginAtText = "—";
         }
 
-        RememberMe = string.Equals(settings.RememberedEmail, activeEmail, StringComparison.OrdinalIgnoreCase);
+        RefreshSecurityStatus();
+    }
+
+    private void RefreshSecurityStatus()
+    {
+        if (string.IsNullOrWhiteSpace(Email))
+        {
+            IsTwoFactorEnabled = false;
+            TwoFactorEnabledAtText = "—";
+            RemainingRecoveryCodes = 0;
+            return;
+        }
+
+        var status = _authService.GetTwoFactorStatus(Email);
+        IsTwoFactorEnabled = status.IsEnabled;
+        TwoFactorEnabledAtText = status.EnabledAtUtc is { } dt ? FormatDate(dt) : "—";
+        RemainingRecoveryCodes = status.RemainingRecoveryCodes;
     }
 
     [RelayCommand(CanExecute = nameof(CanExecuteAction))]
@@ -208,7 +325,7 @@ public sealed partial class ProfileViewModel : ObservableObject
             _auth.RefreshDisplayName(DisplayName);
 
             var settings = _settingsStore.Load();
-            settings.RememberedEmail = RememberMe ? Email : null;
+            settings.RememberedEmail = null;
             if (!string.IsNullOrWhiteSpace(FavoriteSymbol))
             {
                 settings.LastSymbol = FavoriteSymbol;
@@ -258,19 +375,32 @@ public sealed partial class ProfileViewModel : ObservableObject
             return;
         }
 
+        if (IsTwoFactorEnabled && string.IsNullOrWhiteSpace(PasswordChangeTotpCode))
+        {
+            SetPasswordError("2FA etkin hesapta şifre değiştirmek için 6 haneli Authenticator kodunu girin.");
+            return;
+        }
+
         IsBusy = true;
         try
         {
-            var result = await _authService.ChangePasswordAsync(Email, CurrentPassword, NewPassword, ct);
+            var result = await _authService.ChangePasswordAsync(
+                Email,
+                CurrentPassword,
+                NewPassword,
+                IsTwoFactorEnabled ? PasswordChangeTotpCode : null,
+                ct);
             if (!result.Success)
             {
                 SetPasswordError(result.ErrorMessage ?? "Şifre güncellenemedi.");
                 return;
             }
 
+            RefreshSecurityStatus();
             CurrentPassword = "";
             NewPassword = "";
             ConfirmNewPassword = "";
+            PasswordChangeTotpCode = "";
             ShowPasswords = false;
             IsPasswordError = false;
             PasswordFeedbackMessage = "Şifreniz başarıyla güncellendi.";
@@ -280,6 +410,236 @@ public sealed partial class ProfileViewModel : ObservableObject
         {
             IsBusy = false;
         }
+    }
+
+    // ─── 2FA Yönetimi Komutları ───
+
+    [RelayCommand(CanExecute = nameof(CanExecuteAction))]
+    private async Task BeginTwoFactorSetupAsync(CancellationToken ct = default)
+    {
+        ClearTwoFactorFeedback();
+        if (string.IsNullOrWhiteSpace(Email))
+        {
+            SetTwoFactorError("Aktif kullanıcı oturumu bulunamadı.");
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var setup = await _authService.BeginTwoFactorSetupAsync(Email, ct);
+            if (setup is null)
+            {
+                SetTwoFactorError("2FA kurulumu başlatılamadı.");
+                return;
+            }
+
+            PendingSetupSecretBase32 = setup.SecretBase32;
+            LatestRecoveryCodes = setup.RecoveryCodes;
+            SetupVerificationCode = "";
+            ReplaceSetupQrBitmap(QrCodeGenerator.TryRenderToBitmap(setup.OtpAuthUri, pixelsPerModule: 6, quietZoneModules: 3));
+            IsStartingTwoFactorSetup = true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanExecuteAction))]
+    private async Task ConfirmTwoFactorSetupAsync(CancellationToken ct = default)
+    {
+        ClearTwoFactorFeedback();
+        if (string.IsNullOrWhiteSpace(Email))
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _authService.ConfirmTwoFactorSetupAsync(Email, SetupVerificationCode, ct);
+            if (!result.Success)
+            {
+                SetTwoFactorError(result.ErrorMessage ?? "6 haneli kod doğrulanamadı.");
+                return;
+            }
+
+            IsStartingTwoFactorSetup = false;
+            SetupVerificationCode = "";
+            PendingSetupSecretBase32 = null;
+            ReplaceSetupQrBitmap(null);
+
+            var settings = _settingsStore.Load();
+            if (settings.RememberedEmail is not null)
+            {
+                settings.RememberedEmail = null;
+                _settingsStore.Save(settings);
+            }
+
+            RefreshSecurityStatus();
+            IsTwoFactorError = false;
+            TwoFactorFeedbackMessage = "İki aşamalı doğrulama (2FA) etkinleştirildi. Kurtarma kodlarınızı güvenli bir yere kaydedin.";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task CancelTwoFactorSetupAsync(CancellationToken ct = default)
+    {
+        if (!string.IsNullOrWhiteSpace(Email))
+        {
+            await _authService.CancelTwoFactorSetupAsync(Email, ct);
+        }
+
+        IsStartingTwoFactorSetup = false;
+        SetupVerificationCode = "";
+        PendingSetupSecretBase32 = null;
+        LatestRecoveryCodes = [];
+        ReplaceSetupQrBitmap(null);
+        ClearTwoFactorFeedback();
+    }
+
+    [RelayCommand]
+    private void RequestDisableTwoFactor()
+    {
+        ClearTwoFactorFeedback();
+        IsRegeneratingRecoveryCodes = false;
+        DisableTwoFactorPassword = "";
+        DisableTwoFactorCode = "";
+        IsDisablingTwoFactor = true;
+    }
+
+    [RelayCommand]
+    private void CancelDisableTwoFactor()
+    {
+        IsDisablingTwoFactor = false;
+        DisableTwoFactorPassword = "";
+        DisableTwoFactorCode = "";
+        ClearTwoFactorFeedback();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanExecuteAction))]
+    private async Task ConfirmDisableTwoFactorAsync(CancellationToken ct = default)
+    {
+        ClearTwoFactorFeedback();
+        if (string.IsNullOrWhiteSpace(Email))
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(DisableTwoFactorPassword))
+        {
+            SetTwoFactorError("2FA'yı kapatmak için mevcut şifrenizi girin.");
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _authService.DisableTwoFactorAsync(
+                Email,
+                DisableTwoFactorPassword,
+                DisableTwoFactorCode,
+                ct);
+            if (!result.Success)
+            {
+                SetTwoFactorError(result.ErrorMessage ?? "2FA devre dışı bırakılamadı.");
+                return;
+            }
+
+            IsDisablingTwoFactor = false;
+            DisableTwoFactorPassword = "";
+            DisableTwoFactorCode = "";
+            LatestRecoveryCodes = [];
+            RefreshSecurityStatus();
+
+            IsTwoFactorError = false;
+            TwoFactorFeedbackMessage = "İki aşamalı doğrulama kapatıldı.";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private void RequestRegenerateRecoveryCodes()
+    {
+        ClearTwoFactorFeedback();
+        IsDisablingTwoFactor = false;
+        RegeneratePassword = "";
+        RegenerateTotpCode = "";
+        IsRegeneratingRecoveryCodes = true;
+    }
+
+    [RelayCommand]
+    private void CancelRegenerateRecoveryCodes()
+    {
+        IsRegeneratingRecoveryCodes = false;
+        RegeneratePassword = "";
+        RegenerateTotpCode = "";
+        ClearTwoFactorFeedback();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanExecuteAction))]
+    private async Task ConfirmRegenerateRecoveryCodesAsync(CancellationToken ct = default)
+    {
+        ClearTwoFactorFeedback();
+        if (string.IsNullOrWhiteSpace(Email))
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(RegeneratePassword))
+        {
+            SetTwoFactorError("Kurtarma kodlarını yenilemek için şifrenizi girin.");
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var regen = await _authService.RegenerateRecoveryCodesAsync(
+                Email,
+                RegeneratePassword,
+                RegenerateTotpCode,
+                ct);
+            if (!regen.Success)
+            {
+                SetTwoFactorError(regen.ErrorMessage ?? "Kurtarma kodları yenilenemedi.");
+                return;
+            }
+
+            LatestRecoveryCodes = regen.RecoveryCodes;
+            IsRegeneratingRecoveryCodes = false;
+            RegeneratePassword = "";
+            RegenerateTotpCode = "";
+            RefreshSecurityStatus();
+
+            IsTwoFactorError = false;
+            TwoFactorFeedbackMessage = "Yeni tek kullanımlık kurtarma kodları oluşturuldu. Eskileri artık geçersizdir.";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private void CopyProfileRecoveryCodes()
+    {
+        if (LatestRecoveryCodes.Count == 0)
+        {
+            return;
+        }
+
+        CopyToClipboard?.Invoke(string.Join(Environment.NewLine, LatestRecoveryCodes));
+        IsTwoFactorError = false;
+        TwoFactorFeedbackMessage = "Kurtarma kodları panoya kopyalandı.";
     }
 
     [RelayCommand]
@@ -317,6 +677,16 @@ public sealed partial class ProfileViewModel : ObservableObject
                 await _portfolioService.DeletePortfolioAsync(deletedEmail, ct);
             }
 
+            if (_wealthRepository is not null)
+            {
+                await _wealthRepository.DeleteUserDataAsync(deletedEmail, ct);
+            }
+
+            if (_apiConnectionStore is not null)
+            {
+                await _apiConnectionStore.DeleteUserConnectionsAsync(deletedEmail, ct);
+            }
+
             IsDeleteConfirming = false;
             _auth.SignOutWithMessage("Hesabınız silindi.");
             _logger.LogInformation("Kullanıcı hesabı silindi: {Email}", deletedEmail);
@@ -337,6 +707,13 @@ public sealed partial class ProfileViewModel : ObservableObject
         }
     }
 
+    private void ReplaceSetupQrBitmap(WriteableBitmap? next)
+    {
+        var old = SetupQrCodeBitmap;
+        SetupQrCodeBitmap = next;
+        old?.Dispose();
+    }
+
     private static string FormatDate(DateTime utc) =>
         utc == default ? "—" : utc.ToLocalTime().ToString("dd.MM.yyyy HH:mm", Turkish);
 
@@ -352,6 +729,12 @@ public sealed partial class ProfileViewModel : ObservableObject
         PasswordFeedbackMessage = message;
     }
 
+    private void SetTwoFactorError(string message)
+    {
+        IsTwoFactorError = true;
+        TwoFactorFeedbackMessage = message;
+    }
+
     private void ClearProfileFeedback()
     {
         IsProfileError = false;
@@ -364,9 +747,16 @@ public sealed partial class ProfileViewModel : ObservableObject
         PasswordFeedbackMessage = null;
     }
 
+    private void ClearTwoFactorFeedback()
+    {
+        IsTwoFactorError = false;
+        TwoFactorFeedbackMessage = null;
+    }
+
     private void ClearFeedbacks()
     {
         ClearProfileFeedback();
         ClearPasswordFeedback();
+        ClearTwoFactorFeedback();
     }
 }

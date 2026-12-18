@@ -2,12 +2,16 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
+using BorsaTahmin.App.Controls;
 using BorsaTahmin.App.Services;
 using BorsaTahmin.App.ViewModels;
 using BorsaTahmin.App.Views;
+using BorsaTahmin.Core.Entities;
 using BorsaTahmin.Core.Options;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using NSubstitute;
 
 namespace BorsaTahmin.Tests.UI;
 
@@ -113,6 +117,7 @@ public sealed class AuthTests : IDisposable
 
         vm.ConfirmPassword = "sifre123";
         await vm.SubmitCommand.ExecuteAsync(null);
+        await TestServices.CompleteMandatoryQrSetupAsync(vm);
 
         Assert.True(vm.IsAuthenticated);
         Assert.Equal("yeni@borsa.com", vm.CurrentUserEmail);
@@ -134,23 +139,22 @@ public sealed class AuthTests : IDisposable
         {
             Email = "hatirla@borsa.com",
             Password = "parola123",
-            RememberMe = true,
         };
 
         await vm1.SubmitCommand.ExecuteAsync(null);
+        await TestServices.CompleteMandatoryQrSetupAsync(vm1);
         Assert.True(vm1.IsAuthenticated);
-        Assert.Equal("hatirla@borsa.com", settings.Load().RememberedEmail);
-
-        // Yeni AuthViewModel açılışta oturumu otomatik geri yüklemeli
-        var vm2 = new AuthViewModel(service, settings, NullLogger<AuthViewModel>.Instance);
-        Assert.True(vm2.IsAuthenticated);
-        Assert.Equal("hatirla@borsa.com", vm2.CurrentUserEmail);
-
-        vm2.LogoutCommand.Execute(null);
-        Assert.False(vm2.IsAuthenticated);
-        Assert.Null(vm2.CurrentUserEmail);
         Assert.Null(settings.Load().RememberedEmail);
-        Assert.False(vm2.IsError);
+
+        // Yeni AuthViewModel QR doğrulaması olmadan doğrudan oturumu açmamalı
+        var vm2 = new AuthViewModel(service, settings, NullLogger<AuthViewModel>.Instance);
+        Assert.False(vm2.IsAuthenticated);
+
+        vm1.LogoutCommand.Execute(null);
+        Assert.False(vm1.IsAuthenticated);
+        Assert.Null(vm1.CurrentUserEmail);
+        Assert.Null(settings.Load().RememberedEmail);
+        Assert.False(vm1.IsError);
     }
 
     [AvaloniaFact]
@@ -213,6 +217,7 @@ public sealed class AuthTests : IDisposable
         viewModel.Auth.ConfirmPassword = "sifre123";
 
         await viewModel.Auth.SubmitCommand.ExecuteAsync(null);
+        await TestServices.CompleteMandatoryQrSetupAsync(viewModel.Auth);
         Dispatcher.UIThread.RunJobs();
 
         Assert.True(viewModel.Auth.IsAuthenticated);
@@ -268,6 +273,7 @@ public sealed class AuthTests : IDisposable
         auth.Password = "sifre123";
         auth.ConfirmPassword = "sifre123";
         await auth.SubmitCommand.ExecuteAsync(null);
+        var totpSecret = await TestServices.CompleteMandatoryQrSetupAsync(auth);
 
         Assert.Equal("yatirim@borsa.com", profile.Email);
         Assert.Equal("yatirim", profile.HeaderName);
@@ -275,14 +281,13 @@ public sealed class AuthTests : IDisposable
         profile.DisplayName = "Ali Yılmaz";
         profile.Note = "Bankacılık ve havacılık hisseleri";
         profile.FavoriteSymbol = "GARAN";
-        profile.RememberMe = true;
         await profile.SaveProfileCommand.ExecuteAsync(null);
 
         Assert.False(profile.IsProfileError);
         Assert.Equal("Ali Yılmaz", auth.CurrentUserDisplayName);
         Assert.Equal("AY", auth.AvatarInitials);
         Assert.Equal("GARAN", settings.Load().LastSymbol);
-        Assert.Equal("yatirim@borsa.com", settings.Load().RememberedEmail);
+        Assert.Null(settings.Load().RememberedEmail);
 
         profile.CurrentPassword = "sifre123";
         profile.NewPassword = "yeni1234";
@@ -291,6 +296,7 @@ public sealed class AuthTests : IDisposable
         Assert.True(profile.IsPasswordError);
 
         profile.ConfirmNewPassword = "yeni1234";
+        profile.PasswordChangeTotpCode = TotpHelper.ComputeCode(totpSecret, TotpHelper.GetTimeStep(DateTime.UtcNow) + 1);
         await profile.ChangePasswordCommand.ExecuteAsync(null);
         Assert.False(profile.IsPasswordError);
         Assert.Equal(string.Empty, profile.CurrentPassword);
@@ -320,11 +326,11 @@ public sealed class AuthTests : IDisposable
         viewModel.Auth.Password = "sifre123";
         viewModel.Auth.ConfirmPassword = "sifre123";
         await viewModel.Auth.SubmitCommand.ExecuteAsync(null);
+        await TestServices.CompleteMandatoryQrSetupAsync(viewModel.Auth);
 
         viewModel.Profile.DisplayName = "Eyüp Sansar";
         viewModel.Profile.Note = "THYAO, ASELS ve BIST 100 günlük yön takibi";
         viewModel.Profile.FavoriteSymbol = "THYAO";
-        viewModel.Profile.RememberMe = true;
         await viewModel.Profile.SaveProfileCommand.ExecuteAsync(null);
 
         viewModel.OpenProfileCommand.Execute(null);
@@ -339,5 +345,73 @@ public sealed class AuthTests : IDisposable
         var path = Path.Combine(AppContext.BaseDirectory, "profile-page.png");
         frame.Save(path, new PngBitmapEncoderOptions());
         Assert.True(File.Exists(path));
+    }
+
+    [AvaloniaFact]
+    public async Task GirisEkrani_ArkaPlanVideosuYuklenirVeGirisSonrasiDurur()
+    {
+        var viewModel = TestServices.CreateMainWindowViewModel(
+            TestServices.CreateRepository(), CreateTempOptions(), isAuthenticated: false);
+        var window = new MainWindow { DataContext = viewModel };
+
+        window.Show();
+        await viewModel.InitializeAsync();
+        Dispatcher.UIThread.RunJobs();
+
+        var video = window.FindDescendantOfType<VideoBackgroundControl>();
+        Assert.NotNull(video);
+        Assert.True(video.IsPlaying);
+        Assert.True(video.HasFrame);
+        Assert.True(video.FrameCount > 100);
+        var before = video.CurrentFrameIndex;
+        Assert.InRange(before, 0, video.FrameCount - 1);
+
+        video.AdvanceFrame();
+        Assert.Equal((before + 1) % video.FrameCount, video.CurrentFrameIndex);
+        Assert.True(video.HasFrame);
+        Dispatcher.UIThread.RunJobs();
+
+        var frame = window.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        var path = Path.Combine(AppContext.BaseDirectory, "auth-video-bg.png");
+        frame.Save(path, new PngBitmapEncoderOptions());
+        Assert.True(File.Exists(path));
+
+        viewModel.Auth.IsAuthenticated = true;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(video.IsPlaying);
+        Assert.False(video.HasFrame);
+    }
+
+    [AvaloniaFact]
+    public async Task GirisEkraninda_AkilliUyariBildirimiGosterilmez()
+    {
+        var repository = TestServices.CreateRepository();
+        var bars = TestServices.SampleBars("THYAO", 300m, 1);
+        bars[^1].Close = Math.Round(bars[^2].Close * 1.10m, 2);
+        repository.GetPricesAsync("THYAO", Arg.Any<DateOnly>(), Arg.Any<CancellationToken>())
+            .Returns(ci => Task.FromResult<IReadOnlyList<PriceBar>>(
+                bars.Where(b => b.Date >= ci.ArgAt<DateOnly>(1)).ToList()));
+
+        var viewModel = TestServices.CreateMainWindowViewModel(
+            repository, CreateTempOptions(), isAuthenticated: false);
+        var raised = new List<MarketAlert>();
+        viewModel.Alerts.AlertRaised += raised.Add;
+
+        var window = new MainWindow { DataContext = viewModel };
+        window.Show();
+        await viewModel.InitializeAsync();
+        await Task.Delay(100);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Empty(raised);
+
+        viewModel.Auth.IsAuthenticated = true;
+        await viewModel.StockList.LoadAsync();
+        await Task.Delay(100);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.NotEmpty(raised);
     }
 }

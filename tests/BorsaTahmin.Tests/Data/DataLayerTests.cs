@@ -98,6 +98,42 @@ public sealed class DataLayerTests
         Assert.Equal(1, first.NewNewsItems);
         Assert.Equal(0, second.NewPriceBars);
         Assert.Equal(0, second.NewNewsItems);
+        Assert.Equal(0, second.UpdatedSentimentDays);
+    }
+
+    [Fact]
+    public async Task GetPricesForSymbolsAsync_TekSorgudaCokluHisseGetirir()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var conn = new SqliteConnection("Data Source=:memory:");
+        await conn.OpenAsync(ct);
+
+        var dbOptions = new DbContextOptionsBuilder<BorsaDbContext>().UseSqlite(conn).Options;
+        var appOptions = Options.Create(new AppOptions
+        {
+            Stocks =
+            [
+                new StockOption { Symbol = "THYAO", Name = "Türk Hava Yolları" },
+                new StockOption { Symbol = "ASELS", Name = "Aselsan" },
+            ]
+        });
+        var repo = new SqliteMarketDataRepository(new SimpleFactory(dbOptions), appOptions);
+        await repo.EnsureInitializedAsync(ct);
+
+        await repo.UpsertPricesAsync([
+            new PriceBar { Symbol = "THYAO", Date = new DateOnly(2026, 12, 15), Open = 300, High = 305, Low = 298, Close = 304, AdjClose = 304, Volume = 1000 },
+            new PriceBar { Symbol = "THYAO", Date = new DateOnly(2026, 12, 16), Open = 304, High = 308, Low = 301, Close = 306, AdjClose = 306, Volume = 1200 },
+        ], ct);
+        await repo.UpsertPricesAsync([
+            new PriceBar { Symbol = "ASELS", Date = new DateOnly(2026, 12, 16), Open = 140, High = 143, Low = 139, Close = 142, AdjClose = 142, Volume = 900 },
+        ], ct);
+
+        var grouped = await repo.GetPricesForSymbolsAsync(["THYAO", "ASELS", "GARAN"], new DateOnly(2026, 12, 15), ct);
+
+        Assert.Equal(2, grouped.Count);
+        Assert.Equal(2, grouped["THYAO"].Count);
+        Assert.Single(grouped["ASELS"]);
+        Assert.False(grouped.ContainsKey("GARAN"));
     }
 
     [Fact]
@@ -150,6 +186,119 @@ public sealed class DataLayerTests
         await using var verify = new BorsaDbContext(dbOptions);
         var applied = (await verify.Database.GetAppliedMigrationsAsync(ct)).ToList();
         Assert.Contains("20261218075500_InitialCreate", applied);
+    }
+
+    [Fact]
+    public async Task EnsureInitializedAsync_EskiFarkliMigrationGecmisliVeritabanindaHataVermez()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var conn = new SqliteConnection("Data Source=:memory:");
+        await conn.OpenAsync(ct);
+
+        await using (var setup = conn.CreateCommand())
+        {
+            setup.CommandText = """
+                CREATE TABLE "__EFMigrationsHistory" ("MigrationId" TEXT NOT NULL PRIMARY KEY, "ProductVersion" TEXT NOT NULL);
+                INSERT INTO "__EFMigrationsHistory" VALUES ('20261126172217_InitialCreate', '10.0.14');
+                CREATE TABLE "DailySentiments" ("Symbol" TEXT NOT NULL, "TradingDay" TEXT NOT NULL, "Score" REAL NOT NULL, "NewsCount" INTEGER NOT NULL, "Ema3" REAL NULL, PRIMARY KEY ("Symbol", "TradingDay"));
+                CREATE TABLE "DataSourceStatuses" ("Source" TEXT NOT NULL PRIMARY KEY, "LastSuccessAt" TEXT NULL, "LastError" TEXT NULL, "RecordCount" INTEGER NOT NULL);
+                CREATE TABLE "News" ("Id" INTEGER PRIMARY KEY AUTOINCREMENT, "Symbol" TEXT NULL, "PublishedAt" TEXT NOT NULL, "TradingDay" TEXT NOT NULL, "Headline" TEXT NOT NULL, "Source" TEXT NOT NULL, "Url" TEXT NOT NULL, "ManualLabel" TEXT NULL, "PredictedLabel" TEXT NULL, "PPos" REAL NULL, "PNeg" REAL NULL, "PNeu" REAL NULL);
+                CREATE TABLE "Predictions" ("Id" INTEGER PRIMARY KEY AUTOINCREMENT, "Symbol" TEXT NOT NULL, "ForDate" TEXT NOT NULL, "ModelName" TEXT NOT NULL, "Direction" TEXT NOT NULL, "Probability" REAL NOT NULL, "CreatedAt" TEXT NOT NULL, "ActualDirection" TEXT NULL);
+                CREATE TABLE "Prices" ("Id" INTEGER PRIMARY KEY AUTOINCREMENT, "Symbol" TEXT NOT NULL, "Date" TEXT NOT NULL, "Open" TEXT NOT NULL, "High" TEXT NOT NULL, "Low" TEXT NOT NULL, "Close" TEXT NOT NULL, "AdjClose" TEXT NOT NULL, "Volume" INTEGER NOT NULL);
+                CREATE TABLE "Stocks" ("Symbol" TEXT NOT NULL PRIMARY KEY, "Name" TEXT NOT NULL, "IsIndex" INTEGER NOT NULL, "Aliases" TEXT NOT NULL);
+                INSERT INTO "Stocks" VALUES
+                    ('THYAO', 'Türk Hava Yolları', 0, 'THY;Türk Hava Yolları;Türk Hava'),
+                    ('ASELS', 'Aselsan', 0, 'Aselsan'),
+                    ('GARAN', 'Garanti BBVA', 0, 'Garanti'),
+                    ('AKBNK', 'Akbank', 0, 'Akbank'),
+                    ('BIMAS', 'BİM Birleşik Mağazalar', 0, 'BİM'),
+                    ('XU100', 'BIST 100', 1, 'BIST;Borsa İstanbul;endeks');
+                """;
+            await setup.ExecuteNonQueryAsync(ct);
+        }
+
+        var dbOptions = new DbContextOptionsBuilder<BorsaDbContext>().UseSqlite(conn).Options;
+        var appOptions = Options.Create(new AppOptions
+        {
+            Stocks =
+            [
+                new StockOption { Symbol = "THYAO", Name = "Türk Hava Yolları", Aliases = ["THY"] },
+                new StockOption { Symbol = "TUPRS", Name = "Tüpraş", Aliases = ["Tüpraş"] },
+            ]
+        });
+        var repo = new SqliteMarketDataRepository(new SimpleFactory(dbOptions), appOptions);
+
+        await repo.EnsureInitializedAsync(ct);
+
+        await using var verify = new BorsaDbContext(dbOptions);
+        var applied = (await verify.Database.GetAppliedMigrationsAsync(ct)).ToList();
+        Assert.Contains("20261218075500_InitialCreate", applied);
+        Assert.Contains("20261218083000_AddMoreBistStocks", applied);
+        Assert.Equal(16, await verify.Stocks.CountAsync(ct));
+    }
+
+    [Fact]
+    public async Task SyncAsync_OncekiSkorsuzHaberleriPuanlarVeHisseHaberiniOnceSiralar()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var conn = new SqliteConnection("Data Source=:memory:");
+        await conn.OpenAsync(ct);
+
+        var dbOptions = new DbContextOptionsBuilder<BorsaDbContext>().UseSqlite(conn).Options;
+        var appOptions = Options.Create(new AppOptions
+        {
+            Stocks =
+            [
+                new StockOption { Symbol = "THYAO", Name = "Türk Hava Yolları", Aliases = ["THY"] },
+                new StockOption { Symbol = "XU100", Name = "BIST 100", IsIndex = true, Aliases = ["BIST"] },
+            ]
+        });
+        var repo = new SqliteMarketDataRepository(new SimpleFactory(dbOptions), appOptions);
+        await repo.EnsureInitializedAsync(ct);
+
+        // Eski oturumdan kalma skorsuz ve sembolsüz THYAO haberi + daha yeni bir genel haber
+        await repo.InsertNewNewsAsync([
+            new NewsItem
+            {
+                Symbol = null,
+                PublishedAt = new DateTime(2026, 12, 15, 10, 0, 0),
+                TradingDay = new DateOnly(2026, 12, 15),
+                Headline = "Türk Hava Yolları rekor yolcu sayısına ulaştı",
+                Source = "RSS",
+                Url = "https://example.com/thyao-old"
+            },
+            new NewsItem
+            {
+                Symbol = null,
+                PublishedAt = new DateTime(2026, 12, 16, 11, 0, 0),
+                TradingDay = new DateOnly(2026, 12, 16),
+                Headline = "Küresel piyasalarda yatay seyir",
+                Source = "RSS",
+                Url = "https://example.com/general-newer"
+            }
+        ], ct);
+
+        var priceProvider = Substitute.For<IPriceProvider>();
+        priceProvider.SourceName.Returns("Yahoo Finance");
+        priceProvider.FetchPricesAsync(Arg.Any<string>(), Arg.Any<DateOnly?>(), Arg.Any<CancellationToken>())
+            .Returns([]);
+        var newsProvider = Substitute.For<INewsProvider>();
+        newsProvider.SourceName.Returns("Finans RSS");
+        newsProvider.FetchNewsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns([]);
+
+        var sentiment = Substitute.For<ISentimentService>();
+        sentiment.PredictSentiment(Arg.Any<string>()).Returns(new SentimentResult(Sentiment.Pozitif, 0.85f, 0.05f, 0.10f));
+
+        var sync = new DataSyncService(repo, priceProvider, [newsProvider], sentiment, appOptions, NullLogger<DataSyncService>.Instance);
+        var report = await sync.SyncAsync(ct: ct);
+
+        Assert.True(report.UpdatedSentimentDays >= 2);
+        var recent = await repo.GetRecentNewsAsync("THYAO", 10, ct);
+        Assert.Equal(2, recent.Count);
+        Assert.Equal("THYAO", recent[0].Symbol);
+        Assert.NotNull(recent[0].PPos);
+        var sentiments = await repo.GetDailySentimentsAsync("THYAO", new DateOnly(2026, 12, 14), ct);
+        Assert.Contains(sentiments, s => s.TradingDay == new DateOnly(2026, 12, 15) && s.Score > 0);
     }
 
     [Fact]
@@ -221,6 +370,104 @@ public sealed class DataLayerTests
 
         var asels = Assert.Single(items, x => x.Symbol == "ASELS");
         Assert.Equal(new DateOnly(2026, 12, 16), asels.TradingDay); // 14:30 -> aynı gün
+    }
+
+    [Fact]
+    public async Task KapNewsProvider_YeniKapFormatiniVeKapTitleAlaniniAyristirir()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string kapJson = """
+            [
+              {
+                "publishDate": "18.12.2026 11:45:00",
+                "kapTitle": "TÜRKİYE GARANTİ BANKASI A.Ş.",
+                "summary": "Payların Geri Alınmasına İlişkin Bildirim",
+                "subject": "Pay Geri Alım Bildirimi",
+                "disclosureIndex": 1713599,
+                "stockCodes": "GARAN, TGB"
+              }
+            ]
+            """;
+
+        string? observedMethod = null;
+        string? observedBody = null;
+        var handler = new AsyncStubHttpMessageHandler(async (req, token) =>
+        {
+            observedMethod = req.Method.Method;
+            observedBody = req.Content is not null ? await req.Content.ReadAsStringAsync(token) : null;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(kapJson, Encoding.UTF8, "application/json")
+            };
+        });
+
+        var options = Options.Create(new AppOptions
+        {
+            Stocks = [new StockOption { Symbol = "GARAN", Name = "Garanti BBVA", Aliases = ["Garanti"] }]
+        });
+
+        var provider = new KapNewsProvider(new HttpClient(handler), options, NullLogger<KapNewsProvider>.Instance);
+        var items = await provider.FetchNewsAsync("", ct);
+
+        Assert.Equal("POST", observedMethod);
+        Assert.Contains("fromDate", observedBody);
+        var item = Assert.Single(items);
+        Assert.Equal("GARAN", item.Symbol);
+        Assert.Contains("Pay Geri Alım Bildirimi", item.Headline);
+        Assert.Equal("https://www.kap.org.tr/tr/Bildirim/1713599", item.Url);
+    }
+
+    [Fact]
+    public async Task GdeltNewsProvider_GdeltErisilemezseGoogleHaberlerRssYedegineGecer()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string rssXml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <rss version="2.0">
+              <channel>
+                <title>Google Haberler</title>
+                <item>
+                  <title>Türk Hava Yolları yeni hat anlaşması imzaladı - Anadolu Ajansı</title>
+                  <link>https://news.google.com/articles/thyao-1</link>
+                  <pubDate>Fri, 18 Dec 2026 08:30:00 GMT</pubDate>
+                  <source url="https://www.aa.com.tr">Anadolu Ajansı</source>
+                </item>
+              </channel>
+            </rss>
+            """;
+
+        var handler = new StubHttpMessageHandler(req =>
+        {
+            if (req.RequestUri?.Host == "api.gdeltproject.org")
+            {
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(rssXml, Encoding.UTF8, "application/rss+xml")
+            };
+        });
+
+        var options = Options.Create(new AppOptions
+        {
+            Stocks = [new StockOption { Symbol = "THYAO", Name = "Türk Hava Yolları", Aliases = ["THY", "Türk Hava Yolları"] }]
+        });
+
+        var provider = new GdeltNewsProvider(
+            new HttpClient(handler),
+            options,
+            NullLogger<GdeltNewsProvider>.Instance,
+            TimeSpan.Zero,
+            enableRssFallback: true);
+
+        var items = await provider.FetchNewsAsync("THYAO", ct);
+
+        var item = Assert.Single(items);
+        Assert.Equal("THYAO", item.Symbol);
+        Assert.Equal("Türk Hava Yolları yeni hat anlaşması imzaladı", item.Headline);
+        Assert.Equal("Anadolu Ajansı", item.Source);
+        Assert.Equal(new DateTime(2026, 12, 18, 11, 30, 0), item.PublishedAt);
     }
 
     [Fact]
@@ -419,6 +666,80 @@ public sealed class DataLayerTests
         Assert.InRange(neu.PPos + neu.PNeg + neu.PNeu, 0.98f, 1.02f);
         Assert.True(pos.PPos > pos.PNeg);
         Assert.True(neg.PNeg > neg.PPos);
+    }
+
+    [Fact]
+    public async Task SyncAsync_YavasHaberSaglayicisiZamanAsiminaUgrasaDaHizliTamamlanir()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var conn = new SqliteConnection("Data Source=:memory:");
+        await conn.OpenAsync(ct);
+
+        var dbOptions = new DbContextOptionsBuilder<BorsaDbContext>().UseSqlite(conn).Options;
+        var appOptions = Options.Create(new AppOptions
+        {
+            Stocks = [new StockOption { Symbol = "THYAO", Name = "Türk Hava Yolları", Aliases = ["THY"] }]
+        });
+        var repo = new SqliteMarketDataRepository(new SimpleFactory(dbOptions), appOptions);
+        await repo.EnsureInitializedAsync(ct);
+
+        var priceProvider = Substitute.For<IPriceProvider>();
+        priceProvider.SourceName.Returns("Yahoo Finance");
+        priceProvider.FetchPricesAsync("THYAO", Arg.Any<DateOnly?>(), Arg.Any<CancellationToken>())
+            .Returns([new PriceBar { Symbol = "THYAO", Date = new DateOnly(2026, 12, 16), Open = 300, High = 305, Low = 298, Close = 304, AdjClose = 304, Volume = 1000 }]);
+
+        var fastProvider = Substitute.For<INewsProvider>();
+        fastProvider.SourceName.Returns("Finans RSS");
+        fastProvider.FetchNewsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns([new NewsItem { Symbol = "THYAO", PublishedAt = new DateTime(2026, 12, 16, 10, 0, 0), TradingDay = new DateOnly(2026, 12, 16), Headline = "THYAO hızlı haber", Source = "Finans RSS", Url = "https://example.com/fast" }]);
+
+        var slowProvider = Substitute.For<INewsProvider>();
+        slowProvider.SourceName.Returns("GDELT");
+        slowProvider.FetchNewsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(async ci =>
+            {
+                await Task.Delay(TimeSpan.FromSeconds(10), ci.ArgAt<CancellationToken>(1));
+                return (IReadOnlyList<NewsItem>)[];
+            });
+
+        var sentiment = Substitute.For<ISentimentService>();
+        sentiment.PredictSentiment(Arg.Any<string>()).Returns(new SentimentResult(Sentiment.Pozitif, 0.9f, 0.05f, 0.05f));
+
+        var sync = new DataSyncService(repo, priceProvider, [slowProvider, fastProvider], sentiment, appOptions, NullLogger<DataSyncService>.Instance)
+        {
+            NewsCallTimeout = TimeSpan.FromMilliseconds(150),
+            GdeltCallTimeout = TimeSpan.FromMilliseconds(150),
+        };
+
+        var report = await sync.SyncAsync(ct: ct);
+
+        Assert.Equal(1, report.NewNewsItems);
+        Assert.Contains(report.Warnings, w => w.Contains("zaman aşımı", StringComparison.OrdinalIgnoreCase));
+        var statuses = await repo.GetSourceStatusesAsync(ct);
+        var rssStatus = Assert.Single(statuses, s => s.Source == "Finans RSS");
+        Assert.NotNull(rssStatus.LastSuccessAt);
+        var gdeltStatus = Assert.Single(statuses, s => s.Source == "GDELT");
+        Assert.Null(gdeltStatus.LastSuccessAt);
+        Assert.Contains("zaman aşımı", gdeltStatus.LastError, StringComparison.OrdinalIgnoreCase);
+
+        // Başarısız durum güncellemesi önceki başarılı çekim saatini ve kayıt sayısını silmemeli
+        var successTime = new DateTime(2026, 12, 18, 12, 0, 0);
+        await repo.UpsertSourceStatusAsync(new DataSourceStatus { Source = "KAP", LastSuccessAt = successTime, RecordCount = 42 }, ct);
+        await repo.UpsertSourceStatusAsync(new DataSourceStatus { Source = "KAP", LastSuccessAt = null, LastError = "Geçici ağ hatası", RecordCount = 0 }, ct);
+        var kapAfterFail = (await repo.GetSourceStatusesAsync(ct)).Single(s => s.Source == "KAP");
+        Assert.Equal(successTime, kapAfterFail.LastSuccessAt);
+        Assert.Equal(42, kapAfterFail.RecordCount);
+        Assert.Equal("Geçici ağ hatası", kapAfterFail.LastError);
+
+        // Aynı grupta tekrar eden tarihli barlar UNIQUE hatası vermeden güncellenmeli
+        var inserted = await repo.UpsertPricesAsync(
+        [
+            new PriceBar { Symbol = "THYAO", Date = new DateOnly(2026, 12, 17), Open = 300, High = 305, Low = 299, Close = 301, AdjClose = 301, Volume = 100 },
+            new PriceBar { Symbol = "THYAO", Date = new DateOnly(2026, 12, 17), Open = 300, High = 310, Low = 299, Close = 308, AdjClose = 308, Volume = 200 },
+        ], ct);
+        Assert.Equal(1, inserted);
+        var savedBar = (await repo.GetPricesAsync("THYAO", new DateOnly(2026, 12, 17), ct)).Single();
+        Assert.Equal(308m, savedBar.Close);
     }
 
     private sealed class SimpleFactory(DbContextOptions<BorsaDbContext> options) : IDbContextFactory<BorsaDbContext>

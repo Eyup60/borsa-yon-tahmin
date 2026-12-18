@@ -1,5 +1,6 @@
 using BorsaTahmin.App.Messages;
 using BorsaTahmin.Core.Abstractions;
+using BorsaTahmin.Data.Persistence;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
 
@@ -109,6 +110,19 @@ public sealed partial class MainWindowViewModel
     {
         var from = DateOnly.FromDateTime(DateTime.Today.AddDays(-10));
         var parts = new List<string>();
+        if (_repository is SqliteMarketDataRepository sqliteRepo)
+        {
+            var allBars = await sqliteRepo.GetPricesForSymbolsAsync(StockList.Stocks.Select(s => s.Symbol), from, ct);
+            foreach (var stock in StockList.Stocks)
+            {
+                parts.Add(allBars.TryGetValue(stock.Symbol, out var bars) && bars.Count > 0
+                    ? $"{stock.Symbol}:{bars[^1].Date:O}:{bars[^1].Close}:{bars[^1].Volume}"
+                    : $"{stock.Symbol}:-");
+            }
+
+            return string.Join('|', parts);
+        }
+
         foreach (var stock in StockList.Stocks)
         {
             var bars = await _repository.GetPricesAsync(stock.Symbol, from, ct);

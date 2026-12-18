@@ -237,13 +237,18 @@ else
     var tumSatirlar = new List<HibritOzellikSatiri>();
     var hisseSonTarihleri = new Dictionary<string, DateOnly>(StringComparer.OrdinalIgnoreCase);
 
+    var hisseFiyatlari = new Dictionary<string, IReadOnlyList<PriceBar>>(StringComparer.OrdinalIgnoreCase);
+
     foreach (var hisse in appOptions.Value.Stocks.Where(s => !s.IsIndex))
     {
         var fiyatlar = await sqliteRepo.GetPricesAsync(hisse.Symbol, baslangicTarihi);
         var duygular = await sqliteRepo.GetDailySentimentsAsync(hisse.Symbol, baslangicTarihi);
 
         if (fiyatlar.Count > 0)
+        {
             hisseSonTarihleri[hisse.Symbol] = fiyatlar[^1].Date;
+            hisseFiyatlari[hisse.Symbol] = fiyatlar;
+        }
 
         var hisseSatirlari = featureBuilder.EgitimSatirlariOlustur(hisse.Symbol, fiyatlar, duygular, xu100Fiyatlar);
         Console.WriteLine($"  • {hisse.Symbol,-6}: {fiyatlar.Count,4} fiyat çubuğu, {duygular.Count,4} günlük duygu -> {hisseSatirlari.Count,4} özellik satırı");
@@ -261,11 +266,26 @@ else
     KarsilastirmaTablosuYazdir(sonuc);
 
     Console.WriteLine();
-    Console.WriteLine("Güncel Ertesi İşlem Günü Tahminleri (Predictions tablosuna kaydediliyor):");
+    Console.WriteLine("Son 15 işlem günü + güncel ertesi gün tahminleri (Predictions tablosuna kaydediliyor):");
     foreach (var (sembol, sonTarih) in hisseSonTarihleri)
     {
         try
         {
+            var fiyatlar = hisseFiyatlari[sembol];
+            if (fiyatlar.Count >= 45)
+            {
+                foreach (var bar in fiyatlar.Skip(Math.Max(40, fiyatlar.Count - 16)).Take(15))
+                {
+                    if (bar.Date < sonTarih)
+                    {
+                        await predictor.PredictNextDayAsync(sembol, bar.Date, ModelNames.A);
+                        await predictor.PredictNextDayAsync(sembol, bar.Date, ModelNames.B);
+                    }
+                }
+
+                await sqliteRepo.UpdateActualDirectionsAsync(sembol, fiyatlar);
+            }
+
             await predictor.PredictNextDayAsync(sembol, sonTarih, ModelNames.A);
             var tahminB = await predictor.PredictNextDayAsync(sembol, sonTarih, ModelNames.B);
             Console.WriteLine($"  • {sembol,-6} ({sonTarih:yyyy-MM-dd} -> {tahminB.ForDate:yyyy-MM-dd}): Model B = {tahminB.Direction} ({tahminB.Probability:P1})");

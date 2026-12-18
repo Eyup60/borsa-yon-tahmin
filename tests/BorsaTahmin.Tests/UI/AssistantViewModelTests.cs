@@ -1,9 +1,20 @@
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using BorsaTahmin.App.Services;
 using BorsaTahmin.App.ViewModels;
+using BorsaTahmin.App.Views;
 using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Models;
 using BorsaTahmin.Core.Options;
+using BorsaTahmin.Core.Wealth;
+using BorsaTahmin.Data.Persistence;
 using BorsaTahmin.ML.Assistant;
 using BorsaTahmin.ML.Infrastructure;
+using CommunityToolkit.Mvvm.Messaging;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.ML;
@@ -248,6 +259,185 @@ public sealed class AssistantViewModelTests
     }
 
     private static readonly System.Globalization.CultureInfo Turkish = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+
+    [Fact]
+    public async Task PotansiyelinNe_TumUygulamaYetenekleriniListeler()
+    {
+        var main = await CreateAsync();
+
+        var reply = await AskAsync(main, "potansiyelin ne?");
+
+        Assert.Contains("Portföy", reply);
+        Assert.Contains("altın", reply, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("mevduat hesapla", reply, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("api", reply, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [AvaloniaFact]
+    public async Task Asistan_TumUygulamaIslemleriniVeAlimSatimiUctanUcaYapar()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "borsa-asst-e2e-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            await using var conn = new SqliteConnection("Data Source=:memory:");
+            await conn.OpenAsync(Ct);
+            var dbOptions = new DbContextOptionsBuilder<BorsaDbContext>().UseSqlite(conn).Options;
+            await using (var db = new BorsaDbContext(dbOptions))
+            {
+                await db.Database.MigrateAsync(Ct);
+            }
+
+            var opt = TestServices.CreateOptions();
+            opt.UserDataDirectory = tempDir;
+            var wrapped = Options.Create(opt);
+
+            var wealthRepo = new SqliteWealthRepository(new SimpleFactory(dbOptions), wrapped);
+            var apiStore = new SecureApiConnectionStore(new SimpleFactory(dbOptions), wrapped);
+            var quoteService = Substitute.For<IMultiAssetQuoteService>();
+            await wealthRepo.EnsureSeedCatalogAsync(Ct);
+            await wealthRepo.UpsertFxRatesAsync([
+                new FxRate { BaseCurrency = "USD", TargetCurrency = "TRY", Rate = 51.30m, RateDate = DateOnly.FromDateTime(DateTime.Today), Source = "TCMB XML" },
+            ], Ct);
+            await wealthRepo.UpsertAssetQuotesAsync([
+                new AssetQuote { Symbol = "XAU_GR", AssetClass = AssetClass.Gold, Currency = "TRY", Price = 6_055.00m, PriceTry = 6_055.00m, ChangePercent = 0.5, Source = "Yahoo" },
+                new AssetQuote { Symbol = "BTC", AssetClass = AssetClass.Crypto, Currency = "TRY", Price = 2_287_344.00m, PriceTry = 2_287_344.00m, ChangePercent = -0.3, Source = "BtcTurk" },
+            ], Ct);
+
+            var repo = TestServices.CreateRepository();
+            var messenger = new WeakReferenceMessenger();
+            var settings = TestServices.CreateSettings();
+            var auth = new AuthViewModel(new LocalAuthService(wrapped, NullLogger<LocalAuthService>.Instance), settings, NullLogger<AuthViewModel>.Instance)
+            {
+                IsAuthenticated = true,
+                CurrentUserEmail = "eyupsnsr@gmail.com",
+            };
+            var portfolioService = new LocalPortfolioService(wrapped, NullLogger<LocalPortfolioService>.Instance);
+            await portfolioService.SaveCardAsync("eyupsnsr@gmail.com", new PaymentCardInput("Eyüp Sansar", "4532 1111 2222 4444", "09/29", "123", "Maaş Kartım"), Ct);
+
+            var stockList = new StockListViewModel(messenger, repo, settings, wrapped, NullLogger<StockListViewModel>.Instance);
+            var portfolio = new PortfolioViewModel(messenger, auth, portfolioService, stockList, wrapped, NullLogger<PortfolioViewModel>.Instance, wealthRepo);
+            var wealth = new WealthViewModel(messenger, auth, portfolioService, wealthRepo, quoteService, apiStore, NullLogger<WealthViewModel>.Instance);
+            var chart = new ChartViewModel(messenger, repo, NullLogger<ChartViewModel>.Instance);
+            var models = new ModelStore(new MLContext(seed: 42), wrapped, NullLogger<ModelStore>.Instance);
+            var errors = new ErrorHandler(TestServices.CreateNetwork(), NullLogger<ErrorHandler>.Instance);
+            var dataSources = new DataSourcesViewModel(messenger, null, null, null, errors, wrapped, NullLogger<DataSourcesViewModel>.Instance);
+            var predictor = new FakeDirectionPredictor();
+            var assistant = new AssistantViewModel(
+                TestServices.Parser, stockList, chart, predictor, repo, models, NullLogger<AssistantViewModel>.Instance,
+                portfolio, wealth, dataSources, auth, wealthRepo);
+
+            var main = new MainWindowViewModel(
+                auth, new ProfileViewModel(auth, new LocalAuthService(wrapped, NullLogger<LocalAuthService>.Instance), settings, wrapped, NullLogger<ProfileViewModel>.Instance, portfolioService),
+                portfolio, wealth, stockList, chart,
+                new PredictionPanelViewModel(messenger, predictor, repo, models, NullLogger<PredictionPanelViewModel>.Instance),
+                new NewsSentimentViewModel(repo, new FakeSentimentService(), messenger, NullLogger<NewsSentimentViewModel>.Instance),
+                dataSources, assistant, new AlertMonitor(wrapped, predictor, NullLogger<AlertMonitor>.Instance),
+                models, errors, repo, messenger, wrapped, NullLogger<MainWindowViewModel>.Instance);
+
+            var window = new MainWindow { DataContext = main };
+            window.Show();
+            await main.InitializeAsync();
+            await wealth.RefreshAsync(Ct);
+            await portfolio.RefreshAsync(Ct);
+
+            // 1. Hisse & Altın alımı asistan üzerinden
+            var buyThyao = await AskAsync(main, "10 adet THYAO al");
+            Assert.Contains("THYAO için 10 adet alım", buyThyao);
+            Assert.Contains(portfolio.Positions, p => p.Symbol == "THYAO" && p.Quantity == 10m);
+
+            var buyGold = await AskAsync(main, "5 gr altın al");
+            Assert.Contains("XAU_GR için 5 alım", buyGold);
+            Assert.Contains(portfolio.Positions, p => p.Symbol == "XAU_GR" && p.Quantity == 5m);
+            Assert.Contains(wealth.Holdings, h => h.Symbol == "XAU_GR" && h.QuantityText == "5");
+
+            // 2. Portföy özeti ve canlı fiyatlar
+            var summary = await AskAsync(main, "portföy özetim");
+            Assert.Contains("Toplam Portföy:", summary);
+            Assert.Contains("THYAO", summary);
+            Assert.Contains("XAU_GR", summary);
+
+            var goldPrice = await AskAsync(main, "gram altın kaç TL?");
+            Assert.Contains("6.055,00 TL", goldPrice);
+
+            // 3. Altın satışı asistan üzerinden -> nakit korunmalı
+            var sellGold = await AskAsync(main, "2 gr altın sat");
+            Assert.Contains("XAU_GR için 2 satım yapıldı", sellGold);
+            Assert.Equal(3m, portfolio.Positions.First(p => p.Symbol == "XAU_GR").Quantity);
+            Assert.Equal("12.110,00 TL", portfolio.CashBalanceText);
+
+            // 4. Mevduat & BES hesaplayıcılar
+            var depReply = await AskAsync(main, "100000 TL %45 32 gün mevduat hesapla");
+            Assert.Contains("Net Faiz:", depReply);
+            var besReply = await AskAsync(main, "50000 TL BES hesapla");
+            Assert.Contains("15.000,00 TL", besReply);
+
+            // 5. Gezinme, kategori açma, duygu ekseni ve para birimi
+            await AskAsync(main, "duygu eksenini kapat");
+            Assert.False(chart.ShowSentimentAxis);
+            await AskAsync(main, "duygu eksenini aç");
+            Assert.True(chart.ShowSentimentAxis);
+
+            await AskAsync(main, "altınları aç");
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(5, main.SelectedPageIndex);
+            Assert.Equal(AssetClass.Gold, wealth.SelectedFilterAssetClass);
+
+            var usdReply = await AskAsync(main, "para birimini USD yap");
+            Assert.Equal("USD", wealth.SelectedBaseCurrency);
+            Assert.Contains("USD", usdReply);
+
+            // 6. Haber özeti & API rehberi & SPK yatırım tavsiyesi reddi
+            var newsReply = await AskAsync(main, "THYAO haberleri");
+            Assert.Contains("THYAO son haberleri", newsReply);
+
+            var apiReply = await AskAsync(main, "api keylerin görevi ne?");
+            Assert.Contains("TCMB XML", apiReply);
+            Assert.Contains("AES-256-GCM", apiReply);
+
+            var adviceReply = await AskAsync(main, "altın alayım mı?");
+            Assert.StartsWith("Yatırım tavsiyesi veremem.", adviceReply);
+
+            // 7. İki adımlı güvenli sıfırlama
+            var resetPrompt = await AskAsync(main, "portföyü sıfırla");
+            Assert.Contains("sıfırlamayı onayla", resetPrompt);
+            var resetDone = await AskAsync(main, "sıfırlamayı onayla");
+            Assert.Contains("0,00 TL'ye sıfırlandı", resetDone);
+            Assert.Empty(portfolio.Positions);
+
+            // Görsel doğrulama için asistan panelini açıp ekran görüntüsü al
+            await AskAsync(main, "potansiyelin ne?");
+            assistant.IsOpen = true;
+            Dispatcher.UIThread.RunJobs();
+            var frame = window.CaptureRenderedFrame();
+            Assert.NotNull(frame);
+            var path = Path.Combine(AppContext.BaseDirectory, "assistant-expanded.png");
+            frame.Save(path, new PngBitmapEncoderOptions());
+            Assert.True(File.Exists(path));
+
+            // 8. Endeks doğrudan alım komutu reddedilmeli ve listeye eklenmemeli
+            var indexBuyReply = await AskAsync(main, "10 XU100 al");
+            Assert.Contains("endeksidir", indexBuyReply, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("XU100", portfolio.TradableSymbols);
+
+            // 9. Fiyatı bilinmeyen varlık alımında bir önceki seçili hissenin fiyatı sızmamalı
+            portfolio.SelectedSymbol = "THYAO";
+            var unknownPriceReply = await AskAsync(main, "5 XAU_TAM al");
+            Assert.Contains("güncel fiyat bulunamadı", unknownPriceReply, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(portfolio.Positions, p => p.Symbol == "XAU_TAM");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    private sealed class SimpleFactory(DbContextOptions<BorsaDbContext> options) : IDbContextFactory<BorsaDbContext>
+    {
+        public BorsaDbContext CreateDbContext() => new(options);
+    }
 
     private static async Task<MainWindowViewModel> CreateAsync(AppOptions? options = null)
     {

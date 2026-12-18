@@ -35,18 +35,19 @@ public sealed class ParticleEmitterTests
     }
 
     [AvaloniaFact]
-    public void AsistanAcikkenYeniParcacikCikmaz()
+    public void AsistanAcikkenVeBostaYeniParcacikCikmaz()
     {
         var viewModel = TestServices.CreateMainWindowViewModel(TestServices.CreateRepository(), TestServices.CreateOptions());
         var window = new MainWindow { DataContext = viewModel };
         window.Show();
         var emitter = window.GetVisualDescendants().OfType<ParticleEmitter>().Single();
-        Assert.True(emitter.IsEmitting);
+        Assert.False(emitter.IsEmitting); // Fare üzerinde değilken boşta CPU tüketmez
+        Assert.False(emitter.IsHitTestVisible); // düğmeye tıklamayı engellemez
 
         viewModel.Assistant.IsOpen = true;
         Dispatcher.UIThread.RunJobs();
 
         Assert.False(emitter.IsEmitting);
-        Assert.False(emitter.IsHitTestVisible); // düğmeye tıklamayı engellemez
+        Assert.False(emitter.IsHitTestVisible);
     }
 }

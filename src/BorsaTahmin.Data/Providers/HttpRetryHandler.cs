@@ -15,6 +15,7 @@ public sealed class HttpRetryHandler : DelegatingHandler
     private static readonly TimeSpan DefaultMaxDelay = TimeSpan.FromSeconds(15);
 
     private readonly int _maxRetries;
+    private readonly int _maxTimeoutRetries;
     private readonly TimeSpan _attemptTimeout;
     private readonly TimeSpan _baseDelay;
     private readonly TimeSpan _rateLimitDelay;
@@ -36,6 +37,7 @@ public sealed class HttpRetryHandler : DelegatingHandler
         ILogger<HttpRetryHandler>? logger = null)
     {
         _maxRetries = Math.Max(0, maxRetries);
+        _maxTimeoutRetries = Math.Min(_maxRetries, 1);
         _attemptTimeout = attemptTimeout;
         _baseDelay = baseDelay;
         _rateLimitDelay = rateLimitDelay;
@@ -45,11 +47,21 @@ public sealed class HttpRetryHandler : DelegatingHandler
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        byte[]? contentBytes = null;
+        List<KeyValuePair<string, IEnumerable<string>>>? contentHeaders = null;
+        if (request.Content is not null)
+        {
+            contentBytes = await request.Content.ReadAsByteArrayAsync(cancellationToken);
+            contentHeaders = request.Content.Headers
+                .Select(h => new KeyValuePair<string, IEnumerable<string>>(h.Key, h.Value.ToArray()))
+                .ToList();
+        }
+
         for (int attempt = 0; ; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            using var attemptRequest = CloneRequest(request);
+            using var attemptRequest = CloneRequest(request, contentBytes, contentHeaders);
             using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             attemptCts.CancelAfter(_attemptTimeout);
 
@@ -78,13 +90,13 @@ public sealed class HttpRetryHandler : DelegatingHandler
             {
                 throw;
             }
-            catch (Exception ex) when (IsTransientException(ex, cancellationToken) && attempt < _maxRetries)
+            catch (Exception ex) when (IsTransientException(ex, cancellationToken) && attempt < _maxTimeoutRetries)
             {
                 var delay = ComputeBackoff(_baseDelay, attempt);
                 _logger?.LogWarning(
                     ex,
                     "Geçici HTTP hatası/zaman aşımı: {Uri}. {DelayMs} ms sonra yeniden denenecek ({Attempt}/{MaxRetries}).",
-                    request.RequestUri, (int)delay.TotalMilliseconds, attempt + 1, _maxRetries);
+                    request.RequestUri, (int)delay.TotalMilliseconds, attempt + 1, _maxTimeoutRetries);
 
                 if (delay > TimeSpan.Zero)
                 {
@@ -145,14 +157,30 @@ public sealed class HttpRetryHandler : DelegatingHandler
     private TimeSpan ClampDelay(TimeSpan delay) =>
         delay > _maxDelay ? _maxDelay : delay;
 
-    private static HttpRequestMessage CloneRequest(HttpRequestMessage original)
+    private static HttpRequestMessage CloneRequest(
+        HttpRequestMessage original,
+        byte[]? contentBytes,
+        IReadOnlyList<KeyValuePair<string, IEnumerable<string>>>? contentHeaders)
     {
         var clone = new HttpRequestMessage(original.Method, original.RequestUri)
         {
             Version = original.Version,
             VersionPolicy = original.VersionPolicy,
-            Content = original.Content
         };
+
+        if (contentBytes is not null)
+        {
+            var clonedContent = new ByteArrayContent(contentBytes);
+            if (contentHeaders is not null)
+            {
+                foreach (var header in contentHeaders)
+                {
+                    clonedContent.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                }
+            }
+
+            clone.Content = clonedContent;
+        }
 
         foreach (var header in original.Headers)
         {

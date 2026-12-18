@@ -3,6 +3,7 @@ using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Entities;
 using BorsaTahmin.Core.Models;
 using BorsaTahmin.Core.Options;
+using BorsaTahmin.Data.Alignment;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -79,12 +80,7 @@ public sealed class SqliteMarketDataRepository(
                 return await cmd.ExecuteScalarAsync(token) is not null;
             }
 
-            if (await TableExistsAsync(conn, "__EFMigrationsHistory", ct))
-            {
-                return;
-            }
-
-            if (!await TableExistsAsync(conn, "Stocks", ct))
+            if (!await TableExistsAsync(conn, "Stocks", ct) && !await TableExistsAsync(conn, "DailySentiments", ct))
             {
                 return;
             }
@@ -95,18 +91,34 @@ public sealed class SqliteMarketDataRepository(
                     "MigrationId" TEXT NOT NULL CONSTRAINT "PK___EFMigrationsHistory" PRIMARY KEY,
                     "ProductVersion" TEXT NOT NULL
                 );
+                """;
+            await createCmd.ExecuteNonQueryAsync(ct);
+
+            await using var checkCmd = conn.CreateCommand();
+            checkCmd.CommandText = """SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = $id LIMIT 1;""";
+            var checkParam = checkCmd.CreateParameter();
+            checkParam.ParameterName = "$id";
+            checkParam.Value = InitialMigrationId;
+            checkCmd.Parameters.Add(checkParam);
+            if (await checkCmd.ExecuteScalarAsync(ct) is not null)
+            {
+                return;
+            }
+
+            await using var insertCmd = conn.CreateCommand();
+            insertCmd.CommandText = """
                 INSERT OR IGNORE INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
                 VALUES ($id, $version);
                 """;
-            var idParam = createCmd.CreateParameter();
+            var idParam = insertCmd.CreateParameter();
             idParam.ParameterName = "$id";
             idParam.Value = InitialMigrationId;
-            createCmd.Parameters.Add(idParam);
-            var verParam = createCmd.CreateParameter();
+            insertCmd.Parameters.Add(idParam);
+            var verParam = insertCmd.CreateParameter();
             verParam.ParameterName = "$version";
             verParam.Value = EfProductVersion;
-            createCmd.Parameters.Add(verParam);
-            await createCmd.ExecuteNonQueryAsync(ct);
+            insertCmd.Parameters.Add(verParam);
+            await insertCmd.ExecuteNonQueryAsync(ct);
         }
         finally
         {
@@ -127,6 +139,44 @@ public sealed class SqliteMarketDataRepository(
             .ToListAsync(ct);
     }
 
+    public async Task<Dictionary<string, List<PriceBar>>> GetPricesForSymbolsAsync(
+        IEnumerable<string> symbols,
+        DateOnly from,
+        CancellationToken ct = default)
+    {
+        var symbolList = symbols
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var result = new Dictionary<string, List<PriceBar>>(StringComparer.OrdinalIgnoreCase);
+        if (symbolList.Count == 0)
+        {
+            return result;
+        }
+
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var bars = await db.Prices
+            .AsNoTracking()
+            .Where(x => symbolList.Contains(x.Symbol) && x.Date >= from)
+            .OrderBy(x => x.Symbol)
+            .ThenBy(x => x.Date)
+            .ToListAsync(ct);
+
+        foreach (var bar in bars)
+        {
+            if (!result.TryGetValue(bar.Symbol, out var list))
+            {
+                list = [];
+                result[bar.Symbol] = list;
+            }
+
+            list.Add(bar);
+        }
+
+        return result;
+    }
+
     public async Task<IReadOnlyList<DailySentiment>> GetDailySentimentsAsync(string symbol, DateOnly from, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -143,9 +193,49 @@ public sealed class SqliteMarketDataRepository(
         return await db.News
             .AsNoTracking()
             .Where(x => x.Symbol == symbol || x.Symbol == null)
-            .OrderByDescending(x => x.PublishedAt)
+            .OrderByDescending(x => x.Symbol == symbol)
+            .ThenByDescending(x => x.PublishedAt)
             .Take(limit)
             .ToListAsync(ct);
+    }
+
+    public async Task<int> ReassignUnmatchedNewsSymbolsAsync(StockNewsMatcher matcher, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var unmatched = await db.News
+            .Where(x => x.Symbol == null)
+            .ToListAsync(ct);
+
+        int updated = 0;
+        foreach (var item in unmatched)
+        {
+            var matched = matcher.MatchSymbol(item.Headline);
+            if (!string.IsNullOrWhiteSpace(matched))
+            {
+                item.Symbol = matched;
+                updated++;
+            }
+        }
+
+        if (updated > 0)
+        {
+            await db.SaveChangesAsync(ct);
+        }
+
+        return updated;
+    }
+
+    public async Task<IReadOnlyList<(string? Symbol, DateOnly TradingDay)>> GetUnscoredNewsDaysAsync(CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var rows = await db.News
+            .AsNoTracking()
+            .Where(x => x.PPos == null || x.PNeg == null)
+            .Select(x => new { x.Symbol, x.TradingDay })
+            .Distinct()
+            .ToListAsync(ct);
+
+        return rows.Select(x => (x.Symbol, x.TradingDay)).ToList();
     }
 
     public async Task SavePredictionAsync(Prediction prediction, CancellationToken ct = default)
@@ -234,36 +324,41 @@ public sealed class SqliteMarketDataRepository(
 
     public async Task<int> UpsertPricesAsync(IEnumerable<PriceBar> bars, CancellationToken ct = default)
     {
-        var list = bars.ToList();
+        var list = bars.Where(b => !string.IsNullOrWhiteSpace(b.Symbol)).ToList();
         if (list.Count == 0)
         {
             return 0;
         }
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var symbol = list[0].Symbol;
-        var minDate = list.Min(x => x.Date);
-
-        var existingMap = await db.Prices
-            .Where(x => x.Symbol == symbol && x.Date >= minDate)
-            .ToDictionaryAsync(x => x.Date, ct);
-
         int affected = 0;
-        foreach (var bar in list)
+
+        foreach (var group in list.GroupBy(x => x.Symbol, StringComparer.OrdinalIgnoreCase))
         {
-            if (existingMap.TryGetValue(bar.Date, out var current))
+            var symbol = group.Key;
+            var minDate = group.Min(x => x.Date);
+
+            var existingMap = await db.Prices
+                .Where(x => x.Symbol == symbol && x.Date >= minDate)
+                .ToDictionaryAsync(x => x.Date, ct);
+
+            foreach (var bar in group)
             {
-                current.Open = bar.Open;
-                current.High = bar.High;
-                current.Low = bar.Low;
-                current.Close = bar.Close;
-                current.AdjClose = bar.AdjClose;
-                current.Volume = bar.Volume;
-            }
-            else
-            {
-                db.Prices.Add(bar);
-                affected++;
+                if (existingMap.TryGetValue(bar.Date, out var current))
+                {
+                    current.Open = bar.Open;
+                    current.High = bar.High;
+                    current.Low = bar.Low;
+                    current.Close = bar.Close;
+                    current.AdjClose = bar.AdjClose;
+                    current.Volume = bar.Volume;
+                }
+                else
+                {
+                    db.Prices.Add(bar);
+                    existingMap[bar.Date] = bar;
+                    affected++;
+                }
             }
         }
 
@@ -273,28 +368,39 @@ public sealed class SqliteMarketDataRepository(
 
     public async Task<int> InsertNewNewsAsync(IEnumerable<NewsItem> items, CancellationToken ct = default)
     {
+        var inserted = await InsertAndReturnNewNewsAsync(items, ct);
+        return inserted.Count;
+    }
+
+    public async Task<IReadOnlyList<NewsItem>> InsertAndReturnNewNewsAsync(IEnumerable<NewsItem> items, CancellationToken ct = default)
+    {
         var list = items.DistinctBy(x => x.Url).ToList();
         if (list.Count == 0)
         {
-            return 0;
+            return [];
         }
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var urls = list.Select(x => x.Url).ToList();
-        var existingUrls = await db.News
-            .Where(x => urls.Contains(x.Url))
-            .Select(x => x.Url)
-            .ToHashSetAsync(ct);
+        var existingUrls = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var chunk in urls.Chunk(500))
+        {
+            var chunkMatches = await db.News
+                .Where(x => chunk.Contains(x.Url))
+                .Select(x => x.Url)
+                .ToListAsync(ct);
+            existingUrls.UnionWith(chunkMatches);
+        }
 
         var toInsert = list.Where(x => !existingUrls.Contains(x.Url)).ToList();
         if (toInsert.Count == 0)
         {
-            return 0;
+            return [];
         }
 
         db.News.AddRange(toInsert);
         await db.SaveChangesAsync(ct);
-        return toInsert.Count;
+        return toInsert;
     }
 
     public async Task<IReadOnlyList<NewsItem>> GetNewsForDayAsync(string symbol, DateOnly tradingDay, CancellationToken ct = default)
@@ -354,9 +460,13 @@ public sealed class SqliteMarketDataRepository(
         }
         else
         {
-            existing.LastSuccessAt = status.LastSuccessAt;
+            if (status.LastSuccessAt.HasValue)
+            {
+                existing.LastSuccessAt = status.LastSuccessAt;
+                existing.RecordCount = status.RecordCount;
+            }
+
             existing.LastError = status.LastError;
-            existing.RecordCount = status.RecordCount;
         }
 
         await db.SaveChangesAsync(ct);

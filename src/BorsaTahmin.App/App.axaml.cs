@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
@@ -30,7 +31,7 @@ public partial class App : Application
             {
                 await AppHost.InitializeDatabaseAsync(_host);
                 await viewModel.InitializeAsync();
-                StartAutoRefresh(viewModel);
+                StartAutoRefresh(viewModel, window);
             };
             desktop.MainWindow = window;
             desktop.ShutdownRequested += (_, _) => _host.Dispose();
@@ -39,8 +40,8 @@ public partial class App : Application
         base.OnFrameworkInitializationCompleted();
     }
 
-    /// <summary>Pencere açıkken ekran, ayardaki aralıkla (varsayılan 60 sn) yerel veritabanından kendiliğinden yenilenir.</summary>
-    private static void StartAutoRefresh(MainWindowViewModel viewModel)
+    /// <summary>Pencere açık ve aktifken ekran, ayardaki aralıkla (varsayılan 300 sn) yerel veritabanından yenilenir.</summary>
+    private static void StartAutoRefresh(MainWindowViewModel viewModel, Window window)
     {
         if (viewModel.AutoRefreshInterval <= TimeSpan.Zero)
         {
@@ -48,7 +49,13 @@ public partial class App : Application
         }
 
         var timer = new DispatcherTimer { Interval = viewModel.AutoRefreshInterval };
-        timer.Tick += async (_, _) => await viewModel.RefreshFromDatabaseAsync();
+        timer.Tick += async (_, _) =>
+        {
+            if (window.IsActive)
+            {
+                await viewModel.RefreshFromDatabaseAsync();
+            }
+        };
         timer.Start();
     }
 }

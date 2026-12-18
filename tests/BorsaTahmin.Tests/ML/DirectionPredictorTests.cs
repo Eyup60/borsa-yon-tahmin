@@ -127,7 +127,7 @@ public sealed class DirectionPredictorTests : IDisposable
             new DailySentiment { Symbol = "THYAO", TradingDay = cumaTarihi, Score = 0.95, NewsCount = 5 }
         ];
 
-        var tahmin = await predictor.PredictNextDayAsync("THYAO", cumaTarihi, ModelNames.B);
+        var tahmin = await predictor.PredictNextDayAsync("THYAO", cumaTarihi, ModelNames.B, TestContext.Current.CancellationToken);
 
         Assert.Equal("THYAO", tahmin.Symbol);
         Assert.Equal(beklenenPazartesi, tahmin.ForDate);

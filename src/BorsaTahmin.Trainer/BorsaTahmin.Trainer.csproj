@@ -12,4 +12,8 @@
     <ProjectReference Include="..\BorsaTahmin.ML\BorsaTahmin.ML.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\..\models\*.zip;..\..\models\*.json" LinkBase="models" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

@@ -37,7 +37,7 @@
                 </StackPanel>
 
                 <!-- Son tahminler tablosu -->
-                <Grid ColumnDefinitions="1.1*,1*,0.8*,1*,0.8*">
+                <Grid ColumnDefinitions="1.1*,1*,0.8*,1*,0.8*" ColumnSpacing="12">
                     <TextBlock Text="Tarih" Classes="muted" FontSize="11" FontWeight="SemiBold" />
                     <TextBlock Grid.Column="1" Text="Tahmin (Model B)" Classes="muted" FontSize="11" FontWeight="SemiBold" />
                     <TextBlock Grid.Column="2" Text="Olasılık" Classes="muted" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
@@ -49,7 +49,7 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:PredictionHistoryItemViewModel">
                             <Border BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,6">
-                                <Grid ColumnDefinitions="1.1*,1*,0.8*,1*,0.8*">
+                                <Grid ColumnDefinitions="1.1*,1*,0.8*,1*,0.8*" ColumnSpacing="12">
                                     <TextBlock Text="{Binding DateText}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="1" Text="{Binding PredictedText}" FontSize="12" VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="2" Text="{Binding ProbabilityText}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />

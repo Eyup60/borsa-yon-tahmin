@@ -1,158 +1,291 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:BorsaTahmin.App.ViewModels"
+             xmlns:controls="using:BorsaTahmin.App.Controls"
              x:Class="BorsaTahmin.App.Views.AuthView"
              x:DataType="vm:AuthViewModel">
 
-    <Border Background="{StaticResource BgBrush}" Padding="24">
-        <Grid RowDefinitions="*,Auto">
+    <Panel Background="{StaticResource BgBrush}">
+        <!-- Hareketli borsa grafiği arka plan videosu (yalnızca oturum açılmadan oynar) -->
+        <controls:VideoBackgroundControl x:Name="BackgroundVideo"
+                                         Source="Assets/auth-bg.frames"
+                                         IsPlaying="{Binding !IsAuthenticated}" />
 
-        <!-- Ortalanmış iki sütunlu Giriş / Kayıt kartı -->
-        <Border Classes="card" Width="860" HorizontalAlignment="Center" VerticalAlignment="Center"
-                BoxShadow="0 20 50 0 #80000000" ClipToBounds="True">
-            <Grid ColumnDefinitions="350,*">
+        <!-- Kontrast için yarı saydam koyu vinyet katmanı -->
+        <Border IsHitTestVisible="False">
+            <Border.Background>
+                <RadialGradientBrush Center="50%,50%" RadiusX="75%" RadiusY="75%">
+                    <GradientStop Offset="0" Color="#990B0E14" />
+                    <GradientStop Offset="0.65" Color="#590B0E14" />
+                    <GradientStop Offset="1" Color="#CC07090D" />
+                </RadialGradientBrush>
+            </Border.Background>
+        </Border>
 
-                <!-- Sol sütun: marka ve proje özeti -->
-                <Border Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource CardBorderBrush}"
-                        BorderThickness="0,0,1,0" Padding="30,32">
-                    <DockPanel>
-                        <TextBlock DockPanel.Dock="Bottom" Text="İleri Programlama · Grup 11"
-                                   Foreground="{StaticResource FaintBrush}" FontSize="11" />
+        <Grid RowDefinitions="*,Auto" Margin="24">
 
-                        <StackPanel Spacing="22">
-                            <StackPanel Spacing="8">
-                                <TextBlock FontSize="26" FontWeight="Bold">
-                                    <Run Text="Borsa Yön" Foreground="{StaticResource MintBrush}" />
-                                    <Run Text="Tahmin" Foreground="{StaticResource LimeBrush}" />
-                                </TextBlock>
-                                <TextBlock Text="Finansal haber duygu analizi ve zaman serisiyle BIST yön tahmini"
-                                           Classes="muted" FontSize="13" TextWrapping="Wrap" />
-                            </StackPanel>
+        <!-- Ortalanmış iki sütunlu Giriş / Kayıt / 2FA kartı -->
+        <Border Classes="card" Width="880" MaxHeight="660" HorizontalAlignment="Center" VerticalAlignment="Center"
+                Background="#E61E1F24" BorderBrush="#3D9EEADF"
+                BoxShadow="0 20 50 0 #B0000000" ClipToBounds="True">
+            <Grid ColumnDefinitions="340,*">
 
-                            <StackPanel Spacing="10">
-                                <Border Classes="inset" Padding="14,12">
-                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-                                        <Ellipse Width="8" Height="8" Fill="{StaticResource MintBrush}" VerticalAlignment="Top" Margin="0,5,0,0" />
-                                        <StackPanel Grid.Column="1" Spacing="2">
-                                            <TextBlock Text="Günlük Fiyat &amp; Mum Grafikleri" FontSize="13" FontWeight="SemiBold" />
-                                            <TextBlock Text="THYAO, ASELS, GARAN, AKBNK, BIMAS ve BIST 100"
-                                                       Classes="muted" FontSize="11" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </Grid>
-                                </Border>
-
-                                <Border Classes="inset" Padding="14,12">
-                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-                                        <Ellipse Width="8" Height="8" Fill="{StaticResource LimeBrush}" VerticalAlignment="Top" Margin="0,5,0,0" />
-                                        <StackPanel Grid.Column="1" Spacing="2">
-                                            <TextBlock Text="Türkçe Haber Duygu Analizi" FontSize="13" FontWeight="SemiBold" />
-                                            <TextBlock Text="Finans RSS, KAP ve GDELT başlıkları"
-                                                       Classes="muted" FontSize="11" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </Grid>
-                                </Border>
-
-                                <Border Classes="inset" Padding="14,12">
-                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-                                        <Ellipse Width="8" Height="8" Fill="{StaticResource UpBrush}" VerticalAlignment="Top" Margin="0,5,0,0" />
-                                        <StackPanel Grid.Column="1" Spacing="2">
-                                            <TextBlock Text="Yerel ve Güvenli Hesap" FontSize="13" FontWeight="SemiBold" />
-                                            <TextBlock Text="Şifreler yalnızca bu bilgisayarda PBKDF2 özetle saklanır"
-                                                       Classes="muted" FontSize="11" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </Grid>
-                                </Border>
-                            </StackPanel>
+                <!-- Sol sütun: marka ve güvenlik özeti -->
+                <Border Background="#EB1A1B20" BorderBrush="{StaticResource CardBorderBrush}"
+                        BorderThickness="0,0,1,0" Padding="28,28">
+                    <StackPanel Spacing="20" VerticalAlignment="Center">
+                        <StackPanel Spacing="8">
+                            <TextBlock FontSize="26" FontWeight="Bold">
+                                <Run Text="Borsa Yön" Foreground="{StaticResource MintBrush}" />
+                                <Run Text="Tahmin" Foreground="{StaticResource LimeBrush}" />
+                            </TextBlock>
+                            <TextBlock Text="Finansal haber duygu analizi ve zaman serisiyle BIST yön tahmini"
+                                       Classes="muted" FontSize="13" TextWrapping="Wrap" />
                         </StackPanel>
-                    </DockPanel>
+
+                        <StackPanel Spacing="10">
+                            <Border Classes="inset" Padding="14,12">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                    <Ellipse Width="8" Height="8" Fill="{StaticResource MintBrush}" VerticalAlignment="Top" Margin="0,5,0,0" />
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                        <TextBlock Text="Günlük Fiyat &amp; Mum Grafikleri" FontSize="13" FontWeight="SemiBold" />
+                                        <TextBlock Text="15 BIST hissesi, BIST 100 ve çoklu varlık takibi"
+                                                   Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="inset" Padding="14,12">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                    <Ellipse Width="8" Height="8" Fill="{StaticResource LimeBrush}" VerticalAlignment="Top" Margin="0,5,0,0" />
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                        <TextBlock Text="Authenticator 2FA &amp; Kurtarma" FontSize="13" FontWeight="SemiBold" />
+                                        <TextBlock Text="Tek seferlik QR eşleştirme, 6 haneli TOTP ve tek kullanımlık kodlar"
+                                                   Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="inset" Padding="14,12">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                    <Ellipse Width="8" Height="8" Fill="{StaticResource UpBrush}" VerticalAlignment="Top" Margin="0,5,0,0" />
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                        <TextBlock Text="Yerel ve Güvenli Hesap" FontSize="13" FontWeight="SemiBold" />
+                                        <TextBlock Text="Şifreler PBKDF2 özetle, 2FA anahtarları şifreli saklanır"
+                                                   Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
                 </Border>
 
-                <!-- Sağ sütun: Giriş Yap / Kayıt Ol formu -->
-                <StackPanel Grid.Column="1" Margin="36,32" Spacing="16" VerticalAlignment="Center">
+                <!-- Sağ sütun: Senaryo 1, 2 ve 3 adımları -->
+                <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="34,28" Spacing="14" VerticalAlignment="Center">
 
-                    <!-- Sekme geçişi -->
-                    <Border Classes="inset" Padding="4">
-                        <Grid ColumnDefinitions="*,*" ColumnSpacing="4">
-                            <Button Classes="auth-tab" Classes.active="{Binding IsLoginMode}"
-                                    Content="Giriş Yap" Command="{Binding SelectLoginModeCommand}" />
-                            <Button Grid.Column="1" Classes="auth-tab" Classes.active="{Binding IsRegisterMode}"
-                                    Content="Kayıt Ol" Command="{Binding SelectRegisterModeCommand}" />
-                        </Grid>
-                    </Border>
+                        <!-- Adım 1: E-posta ve Şifre Formu -->
+                        <StackPanel Spacing="14" IsVisible="{Binding IsCredentialsStep}">
+                            <Border Classes="inset" Padding="4">
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="4">
+                                    <Button Classes="auth-tab" Classes.active="{Binding IsLoginMode}"
+                                            Content="Giriş Yap" Command="{Binding SelectLoginModeCommand}" />
+                                    <Button Grid.Column="1" Classes="auth-tab" Classes.active="{Binding IsRegisterMode}"
+                                            Content="Kayıt Ol" Command="{Binding SelectRegisterModeCommand}" />
+                                </Grid>
+                            </Border>
 
-                    <!-- Başlık ve alt açıklama -->
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="{Binding HeadingText}" FontSize="22" FontWeight="Bold" />
-                        <TextBlock Text="{Binding SubtitleText}" Classes="muted" FontSize="13" TextWrapping="Wrap" />
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="{Binding HeadingText}" FontSize="22" FontWeight="Bold" />
+                                <TextBlock Text="{Binding SubtitleText}" Classes="muted" FontSize="13" TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="E-posta" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
+                                <TextBox Classes="auth-input" Text="{Binding Email}" PlaceholderText="ornek@eposta.com">
+                                    <TextBox.KeyBindings>
+                                        <KeyBinding Gesture="Enter" Command="{Binding SubmitCommand}" />
+                                    </TextBox.KeyBindings>
+                                </TextBox>
+                            </StackPanel>
+
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Şifre" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <TextBox Classes="auth-input" Text="{Binding Password}"
+                                             PasswordChar="{Binding PasswordMaskChar}"
+                                             PlaceholderText="En az 6 karakter">
+                                        <TextBox.KeyBindings>
+                                            <KeyBinding Gesture="Enter" Command="{Binding SubmitCommand}" />
+                                        </TextBox.KeyBindings>
+                                    </TextBox>
+                                    <Button Grid.Column="1" Classes="secondary" Content="{Binding PasswordToggleText}"
+                                            Command="{Binding ToggleShowPasswordCommand}" MinWidth="68"
+                                            HorizontalContentAlignment="Center" VerticalAlignment="Stretch" />
+                                </Grid>
+                            </StackPanel>
+
+                            <StackPanel Spacing="6" IsVisible="{Binding IsRegisterMode}">
+                                <TextBlock Text="Şifre Tekrar" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
+                                <TextBox Classes="auth-input" Text="{Binding ConfirmPassword}"
+                                         PasswordChar="{Binding PasswordMaskChar}"
+                                         PlaceholderText="Şifrenizi tekrar girin">
+                                    <TextBox.KeyBindings>
+                                        <KeyBinding Gesture="Enter" Command="{Binding SubmitCommand}" />
+                                    </TextBox.KeyBindings>
+                                </TextBox>
+                            </StackPanel>
+
+                            <Border Classes="auth-feedback" Classes.error="{Binding IsError}" IsVisible="{Binding HasFeedback}">
+                                <TextBlock Text="{Binding FeedbackMessage}" TextWrapping="Wrap" />
+                            </Border>
+
+                            <Button Classes="accent" Content="{Binding SubmitButtonText}"
+                                    Command="{Binding SubmitCommand}"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                    Height="40" FontSize="14" />
+
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4" Margin="0,2,0,0">
+                                <TextBlock Text="{Binding SwitchPromptText}" Classes="muted" FontSize="13" VerticalAlignment="Center" />
+                                <Button Classes="link" Content="{Binding SwitchActionText}"
+                                        Command="{Binding ToggleModeCommand}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- Adım 2: 6 Haneli Authenticator veya Tek Kullanımlık Kurtarma Kodu -->
+                        <StackPanel Spacing="14" IsVisible="{Binding IsTwoFactorChallengeStep}">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{Binding HeadingText}" FontSize="22" FontWeight="Bold" />
+                                    <TextBlock Text="{Binding SubtitleText}" Classes="muted" FontSize="13" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Classes="secondary" Content="Geri"
+                                        Command="{Binding CancelTwoFactorChallengeCommand}" VerticalAlignment="Top" />
+                            </Grid>
+
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="{Binding TwoFactorCodePrompt}" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{StaticResource MutedBrush}" />
+                                <TextBox Classes="auth-input" Text="{Binding TwoFactorCode}"
+                                         PlaceholderText="{Binding TwoFactorCodePlaceholder}"
+                                         MaxLength="{Binding TwoFactorCodeMaxLength}"
+                                         FontSize="18" FontFamily="Consolas,Menlo,monospace"
+                                         HorizontalContentAlignment="Center">
+                                    <TextBox.KeyBindings>
+                                        <KeyBinding Gesture="Enter" Command="{Binding VerifyTwoFactorLoginCommand}" />
+                                    </TextBox.KeyBindings>
+                                </TextBox>
+                            </StackPanel>
+
+                            <Border Classes="auth-feedback" Classes.error="{Binding IsError}" IsVisible="{Binding HasFeedback}">
+                                <TextBlock Text="{Binding FeedbackMessage}" TextWrapping="Wrap" />
+                            </Border>
+
+                            <Button Classes="accent" Content="Doğrula ve Giriş Yap"
+                                    Command="{Binding VerifyTwoFactorLoginCommand}"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                    Height="40" FontSize="14" />
+
+                            <Button Classes="link" Content="{Binding ToggleRecoveryCodeText}"
+                                    Command="{Binding ToggleRecoveryCodeModeCommand}"
+                                    HorizontalAlignment="Center" />
+                        </StackPanel>
+
+                        <!-- Adım 4 (Senaryo 1a): İlk Kurulum - Zorunlu Tek Seferlik QR Eşleştirme -->
+                        <StackPanel Spacing="14" IsVisible="{Binding IsTwoFactorSetupStep}">
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="{Binding HeadingText}" FontSize="20" FontWeight="Bold" />
+                                <TextBlock Text="{Binding SubtitleText}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="20">
+                                <Border Background="#FFFFFF" CornerRadius="10" Padding="8" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                    <Image Source="{Binding QrCodeBitmap}" Width="176" Height="176"
+                                           RenderOptions.BitmapInterpolationMode="None" />
+                                </Border>
+
+                                <StackPanel Grid.Column="1" Spacing="12" VerticalAlignment="Center">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Text="Üretilen 6 Haneli Kod" FontSize="12" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource MutedBrush}" />
+                                        <TextBox Classes="auth-input" Text="{Binding TwoFactorCode}"
+                                                 PlaceholderText="000000" MaxLength="7"
+                                                 FontSize="18" FontFamily="Consolas,Menlo,monospace"
+                                                 HorizontalContentAlignment="Center">
+                                            <TextBox.KeyBindings>
+                                                <KeyBinding Gesture="Enter" Command="{Binding ConfirmTwoFactorSetupCommand}" />
+                                            </TextBox.KeyBindings>
+                                        </TextBox>
+                                    </StackPanel>
+
+                                    <Button Classes="accent" Content="Doğrula ve Devam Et"
+                                            Command="{Binding ConfirmTwoFactorSetupCommand}"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                            Height="40" FontSize="13" />
+                                </StackPanel>
+                            </Grid>
+
+                            <Border Classes="auth-feedback" Classes.error="{Binding IsError}" IsVisible="{Binding HasFeedback}">
+                                <TextBlock Text="{Binding FeedbackMessage}" TextWrapping="Wrap" />
+                            </Border>
+
+                            <Button Classes="link" Content="Giriş ekranına dön"
+                                    Command="{Binding CancelTwoFactorSetupCommand}"
+                                    HorizontalAlignment="Center" />
+                        </StackPanel>
+
+                        <!-- Adım 5 (Senaryo 1b): Tek Kullanımlık Kurtarma Kodları + Cihaz Hızlı Açılış Onayı -->
+                        <StackPanel Spacing="12" IsVisible="{Binding IsTwoFactorCompleteStep}">
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="{Binding HeadingText}" FontSize="20" FontWeight="Bold" />
+                                <TextBlock Text="{Binding SubtitleText}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <Border Classes="inset" Padding="14,12">
+                                <StackPanel Spacing="10">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="Tek Kullanımlık Kurtarma Kodları (8 Adet)" FontSize="12" FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Classes="secondary" Content="Kodları Kopyala"
+                                                Command="{Binding CopyRecoveryCodesCommand}" FontSize="11" Padding="10,4" />
+                                    </Grid>
+                                    <ItemsControl ItemsSource="{Binding SetupRecoveryCodes}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="2" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="x:String">
+                                                <TextBlock Text="{Binding}" FontFamily="Consolas,Menlo,monospace"
+                                                           FontSize="13" FontWeight="SemiBold"
+                                                           Foreground="{StaticResource MintBrush}" Margin="0,3" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Classes="auth-feedback" Classes.error="{Binding IsError}" IsVisible="{Binding HasFeedback}">
+                                <TextBlock Text="{Binding FeedbackMessage}" TextWrapping="Wrap" />
+                            </Border>
+
+                            <Button Classes="accent" Content="Kodları Kaydettim, Uygulamaya Geç"
+                                    Command="{Binding FinishTwoFactorSetupCommand}"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                    Height="40" FontSize="14" />
+                        </StackPanel>
+
                     </StackPanel>
-
-                    <!-- E-posta -->
-                    <StackPanel Spacing="6">
-                        <TextBlock Text="E-posta" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
-                        <TextBox Classes="auth-input" Text="{Binding Email}" PlaceholderText="ornek@eposta.com">
-                            <TextBox.KeyBindings>
-                                <KeyBinding Gesture="Enter" Command="{Binding SubmitCommand}" />
-                            </TextBox.KeyBindings>
-                        </TextBox>
-                    </StackPanel>
-
-                    <!-- Şifre -->
-                    <StackPanel Spacing="6">
-                        <TextBlock Text="Şifre" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                            <TextBox Classes="auth-input" Text="{Binding Password}"
-                                     PasswordChar="{Binding PasswordMaskChar}"
-                                     PlaceholderText="En az 6 karakter">
-                                <TextBox.KeyBindings>
-                                    <KeyBinding Gesture="Enter" Command="{Binding SubmitCommand}" />
-                                </TextBox.KeyBindings>
-                            </TextBox>
-                            <Button Grid.Column="1" Classes="secondary" Content="{Binding PasswordToggleText}"
-                                    Command="{Binding ToggleShowPasswordCommand}" MinWidth="68"
-                                    HorizontalContentAlignment="Center" VerticalAlignment="Stretch" />
-                        </Grid>
-                    </StackPanel>
-
-                    <!-- Şifre Tekrar (Kayıt Ol modunda) -->
-                    <StackPanel Spacing="6" IsVisible="{Binding IsRegisterMode}">
-                        <TextBlock Text="Şifre Tekrar" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
-                        <TextBox Classes="auth-input" Text="{Binding ConfirmPassword}"
-                                 PasswordChar="{Binding PasswordMaskChar}"
-                                 PlaceholderText="Şifrenizi tekrar girin">
-                            <TextBox.KeyBindings>
-                                <KeyBinding Gesture="Enter" Command="{Binding SubmitCommand}" />
-                            </TextBox.KeyBindings>
-                        </TextBox>
-                    </StackPanel>
-
-                    <!-- Oturumu açık tut (Giriş Yap modunda) -->
-                    <CheckBox IsVisible="{Binding IsLoginMode}" IsChecked="{Binding RememberMe}"
-                              Content="Oturumu açık tut" Foreground="{StaticResource MutedBrush}" FontSize="12" />
-
-                    <!-- Hata / bilgi geri bildirimi -->
-                    <Border Classes="auth-feedback" Classes.error="{Binding IsError}" IsVisible="{Binding HasFeedback}">
-                        <TextBlock Text="{Binding FeedbackMessage}" />
-                    </Border>
-
-                    <!-- Ana gönderim düğmesi -->
-                    <Button Classes="accent" Content="{Binding SubmitButtonText}"
-                            Command="{Binding SubmitCommand}"
-                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                            Height="40" FontSize="14" />
-
-                    <!-- Alt mod değiştirme bağlantısı -->
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4" Margin="0,2,0,0">
-                        <TextBlock Text="{Binding SwitchPromptText}" Classes="muted" FontSize="13" VerticalAlignment="Center" />
-                        <Button Classes="link" Content="{Binding SwitchActionText}"
-                                Command="{Binding ToggleModeCommand}" VerticalAlignment="Center" />
-                    </StackPanel>
-                </StackPanel>
+                </ScrollViewer>
             </Grid>
         </Border>
 
         <!-- Alt sorumluluk reddi -->
-        <TextBlock Grid.Row="1" Text="{Binding Disclaimer}" Foreground="#E8A3A3"
-                   FontSize="12" HorizontalAlignment="Center" Margin="0,8,0,0" />
+        <Border Grid.Row="1" Background="#B3111318" CornerRadius="10" Padding="14,5"
+                HorizontalAlignment="Center" Margin="0,8,0,0">
+            <TextBlock Text="{Binding Disclaimer}" Foreground="#F2B6B6" FontSize="12" />
+        </Border>
         </Grid>
-    </Border>
+    </Panel>
 </UserControl>

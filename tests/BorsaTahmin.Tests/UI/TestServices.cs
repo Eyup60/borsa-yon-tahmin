@@ -4,6 +4,7 @@ using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Entities;
 using BorsaTahmin.Core.Models;
 using BorsaTahmin.Core.Options;
+using BorsaTahmin.Core.Wealth;
 using BorsaTahmin.ML.Assistant;
 using BorsaTahmin.ML.Infrastructure;
 using CommunityToolkit.Mvvm.Messaging;
@@ -134,7 +135,7 @@ internal static class TestServices
     public static IUserSettingsStore CreateSettings()
     {
         var settings = Substitute.For<IUserSettingsStore>();
-        settings.Load().Returns(_ => new UserSettings());
+        settings.Load().Returns(_ => new UserSettings { HasSeenGuide = true });
         return settings;
     }
 
@@ -151,13 +152,14 @@ internal static class TestServices
     public static MainWindowViewModel CreateMainWindowViewModel(
         IMarketDataRepository repository, AppOptions options, INetworkStatus? network = null,
         IDirectionPredictor? predictor = null, ISentimentService? sentiment = null,
-        bool isAuthenticated = true)
+        bool isAuthenticated = true,
+        IUserSettingsStore? settingsStoreOverride = null)
     {
         predictor ??= new FakeDirectionPredictor();
         sentiment ??= new FakeSentimentService();
         var messenger = new WeakReferenceMessenger();
         var wrapped = Options.Create(options);
-        var settingsStore = CreateSettings();
+        var settingsStore = settingsStoreOverride ?? CreateSettings();
         var authService = new LocalAuthService(wrapped, NullLogger<LocalAuthService>.Instance);
         var auth = new AuthViewModel(authService, settingsStore, NullLogger<AuthViewModel>.Instance);
         if (isAuthenticated)
@@ -166,17 +168,26 @@ internal static class TestServices
         }
 
         var portfolioService = new LocalPortfolioService(wrapped, NullLogger<LocalPortfolioService>.Instance);
-        var profile = new ProfileViewModel(auth, authService, settingsStore, wrapped, NullLogger<ProfileViewModel>.Instance, portfolioService);
-
         var stockList = new StockListViewModel(messenger, repository, settingsStore, wrapped, NullLogger<StockListViewModel>.Instance);
-        var portfolio = new PortfolioViewModel(messenger, auth, portfolioService, stockList, wrapped, NullLogger<PortfolioViewModel>.Instance);
+        var wealthRepo = Substitute.For<IWealthRepository>();
+        wealthRepo.EnsureDefaultPortfolioAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(ci => new WealthPortfolio { Id = Guid.NewGuid(), UserEmail = ci.ArgAt<string>(0), Name = "Ana Portföy" });
+        wealthRepo.GetPortfoliosAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns([]);
+        wealthRepo.GetAssetsAsync(Arg.Any<CancellationToken>()).Returns([]);
+        wealthRepo.GetFxRatesAsync(Arg.Any<CancellationToken>()).Returns([]);
+        wealthRepo.GetAssetQuotesAsync(Arg.Any<CancellationToken>()).Returns([]);
+        wealthRepo.GetLiabilitiesAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns([]);
+        wealthRepo.GetTransactionsAsync(Arg.Any<string>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>()).Returns([]);
+        var quoteService = Substitute.For<IMultiAssetQuoteService>();
+        var apiStore = Substitute.For<ISecureApiConnectionStore>();
+        apiStore.GetConnectionsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns([]);
+        var profile = new ProfileViewModel(auth, authService, settingsStore, wrapped, NullLogger<ProfileViewModel>.Instance, portfolioService, wealthRepo, apiStore);
+        var portfolio = new PortfolioViewModel(messenger, auth, portfolioService, stockList, wrapped, NullLogger<PortfolioViewModel>.Instance, wealthRepo);
+        var wealth = new WealthViewModel(messenger, auth, portfolioService, wealthRepo, quoteService, apiStore, NullLogger<WealthViewModel>.Instance);
         var chart = new ChartViewModel(messenger, repository, NullLogger<ChartViewModel>.Instance);
         var models = new ModelStore(new MLContext(seed: 42), wrapped, NullLogger<ModelStore>.Instance);
 
         var errors = new ErrorHandler(network ?? CreateNetwork(), NullLogger<ErrorHandler>.Instance);
-
-        var assistant = new AssistantViewModel(
-            Parser, stockList, chart, predictor, repository, models, NullLogger<AssistantViewModel>.Instance);
 
         var alerts = new AlertMonitor(wrapped, predictor, NullLogger<AlertMonitor>.Instance);
 
@@ -188,7 +199,32 @@ internal static class TestServices
         var dataSources = new DataSourcesViewModel(
             messenger, null, null, null, errors, wrapped, NullLogger<DataSourcesViewModel>.Instance);
 
-        return new MainWindowViewModel(auth, profile, portfolio, stockList, chart, prediction, news, dataSources, assistant, alerts, models, errors,
-            repository, messenger, wrapped, NullLogger<MainWindowViewModel>.Instance);
+        var methodology = new MethodologyViewModel(
+            messenger, repository, wrapped, NullLogger<MethodologyViewModel>.Instance);
+
+        var assistant = new AssistantViewModel(
+            Parser, stockList, chart, predictor, repository, models, NullLogger<AssistantViewModel>.Instance,
+            portfolio, wealth, dataSources, auth, wealthRepo);
+
+        var guide = new AppGuideViewModel(settingsStore);
+        return new MainWindowViewModel(auth, profile, portfolio, wealth, stockList, chart, prediction, news, dataSources, assistant, alerts, models, errors,
+            repository, messenger, wrapped, NullLogger<MainWindowViewModel>.Instance, guide, methodology);
+    }
+
+    /// <summary>İlk kayıtta/girişte zorunlu tek seferlik QR doğrulamasını test ortamında tamamlar.</summary>
+    public static async Task<string> CompleteMandatoryQrSetupAsync(AuthViewModel auth)
+    {
+        Assert.True(auth.IsTwoFactorSetupStep);
+        Assert.False(auth.IsAuthenticated);
+        var secret = auth.PendingSetupSecretBase32;
+        Assert.False(string.IsNullOrWhiteSpace(secret));
+
+        auth.TwoFactorCode = TotpHelper.ComputeCode(secret!, TotpHelper.GetTimeStep(DateTime.UtcNow));
+        await auth.ConfirmTwoFactorSetupCommand.ExecuteAsync(null);
+        Assert.True(auth.IsTwoFactorCompleteStep);
+
+        auth.FinishTwoFactorSetupCommand.Execute(null);
+        Assert.True(auth.IsAuthenticated);
+        return secret!;
     }
 }

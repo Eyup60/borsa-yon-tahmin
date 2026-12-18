@@ -5,18 +5,20 @@
              x:DataType="vm:AssistantViewModel">
 
     <!-- Yardım asistanı paneli. Mesajlar kaydedilmez; uygulama kapanınca silinir. -->
-    <Border Classes="card" Width="380" Height="540" BoxShadow="0 16 40 0 #80000000">
+    <Border Classes="card" Width="430" Height="590" BoxShadow="0 16 40 0 #80000000">
         <DockPanel>
 
             <!-- Başlık -->
-            <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Margin="18,14,10,10">
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,Auto" Margin="18,14,10,10" ColumnSpacing="4">
                 <Ellipse Width="9" Height="9" Fill="{StaticResource MintBrush}" VerticalAlignment="Center" />
                 <StackPanel Grid.Column="1" Margin="10,0,0,0">
                     <TextBlock Text="Asistan" Classes="card-title" />
-                    <TextBlock Text="Basit komutlar ve sorular" Classes="muted" FontSize="11" />
+                    <TextBlock Text="Tüm uygulama komutları, analiz ve portföy" Classes="muted" FontSize="11" />
                 </StackPanel>
-                <Button Grid.Column="2" Classes="icon" Content="✕" Command="{Binding ToggleCommand}"
-                        ToolTip.Tip="Kapat" VerticalAlignment="Top" />
+                <Button Grid.Column="2" Classes="secondary" Content="Temizle" Command="{Binding ClearChatCommand}"
+                        Padding="8,3" FontSize="11" VerticalAlignment="Center" />
+                <Button Grid.Column="3" Classes="icon" Content="✕" Command="{Binding ToggleCommand}"
+                        ToolTip.Tip="Kapat" VerticalAlignment="Center" />
             </Grid>
 
             <!-- Alt: sorumluluk reddi -->
@@ -25,7 +27,7 @@
 
             <!-- Mesaj yazma -->
             <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="14,6,14,8">
-                <TextBox x:Name="InputBox" Text="{Binding Input}" PlaceholderText="Bir şey sorun, ör. RSI nedir?">
+                <TextBox x:Name="InputBox" Text="{Binding Input}" PlaceholderText="Komut verin veya sorun (ör. 5 gr altın al, portföy özetim)">
                     <TextBox.KeyBindings>
                         <KeyBinding Gesture="Enter" Command="{Binding SendCommand}" />
                     </TextBox.KeyBindings>

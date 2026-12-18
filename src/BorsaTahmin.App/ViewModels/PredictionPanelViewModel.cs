@@ -4,7 +4,9 @@ using BorsaTahmin.App.Messages;
 using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Entities;
 using BorsaTahmin.Core.Models;
+using BorsaTahmin.ML.Features;
 using BorsaTahmin.ML.Infrastructure;
+using BorsaTahmin.ML.Prediction;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -180,14 +182,15 @@ public sealed partial class PredictionPanelViewModel
     [ObservableProperty]
     private string _historySummaryText = "Henüz kaydedilmiş tahmin geçmişi yok.";
 
-    public async void Receive(SelectedStockChangedMessage message) => await PredictForSymbolAsync(message.Symbol);
+    public async void Receive(SelectedStockChangedMessage message) =>
+        await PredictForSymbolAsync(message.Symbol, forceRecalculate: false);
 
     public async void Receive(DataRefreshedMessage message)
     {
         RefreshMetrics();
         if (!string.IsNullOrWhiteSpace(SelectedSymbol) && SelectedSymbol != "—")
         {
-            await PredictForSymbolAsync(SelectedSymbol);
+            await PredictForSymbolAsync(SelectedSymbol, forceRecalculate: true);
         }
     }
 
@@ -195,7 +198,7 @@ public sealed partial class PredictionPanelViewModel
     private Task RefreshPredictionAsync() =>
         string.IsNullOrWhiteSpace(SelectedSymbol) || SelectedSymbol == "—"
             ? Task.CompletedTask
-            : PredictForSymbolAsync(SelectedSymbol);
+            : PredictForSymbolAsync(SelectedSymbol, forceRecalculate: true);
 
     public void RefreshMetrics()
     {
@@ -294,7 +297,10 @@ public sealed partial class PredictionPanelViewModel
         }
     }
 
-    public async Task PredictForSymbolAsync(string symbol, CancellationToken ct = default)
+    public Task PredictForSymbolAsync(string symbol, CancellationToken ct = default) =>
+        PredictForSymbolAsync(symbol, forceRecalculate: false, ct);
+
+    public async Task PredictForSymbolAsync(string symbol, bool forceRecalculate, CancellationToken ct = default)
     {
         SelectedSymbol = symbol;
         RefreshMetrics();
@@ -331,7 +337,56 @@ public sealed partial class PredictionPanelViewModel
             }
 
             var referansTarih = bars[^1].Date;
-            var sonucB = await _predictor.PredictNextDayAsync(symbol, referansTarih, ModelNames.B, ct);
+            var hedefTarih = BistIslemTakvimi.ErtesiIslemGunu(referansTarih);
+
+            if (!forceRecalculate)
+            {
+                var existingPredictions = await _repository.GetPredictionsAsync(symbol, 30, ct);
+                var modelBPath = _modelStore.FindModelPath(ModelStore.DirectionModelB);
+                var modelBWriteUtc = modelBPath is not null ? File.GetLastWriteTimeUtc(modelBPath) : DateTime.MinValue;
+                var cachedB = existingPredictions.FirstOrDefault(p =>
+                    p.ForDate == hedefTarih
+                    && string.Equals(p.ModelName, ModelNames.B, StringComparison.OrdinalIgnoreCase)
+                    && p.CreatedAt >= modelBWriteUtc);
+
+                var hasModelA = _modelStore.HasModel(ModelStore.DirectionModelA);
+                var modelAPath = hasModelA ? _modelStore.FindModelPath(ModelStore.DirectionModelA) : null;
+                var modelAWriteUtc = modelAPath is not null ? File.GetLastWriteTimeUtc(modelAPath) : DateTime.MinValue;
+                var cachedA = hasModelA
+                    ? existingPredictions.FirstOrDefault(p =>
+                        p.ForDate == hedefTarih
+                        && string.Equals(p.ModelName, ModelNames.A, StringComparison.OrdinalIgnoreCase)
+                        && p.CreatedAt >= modelAWriteUtc)
+                    : null;
+
+                if (cachedB is not null && (!hasModelA || cachedA is not null))
+                {
+                    TargetDateText = $"Hedef işlem günü: {cachedB.ForDate.ToString("dd.MM.yyyy", Turkish)}";
+                    ModelBDirection = cachedB.Direction;
+                    ModelBDirectionText = FormatYon(cachedB.Direction);
+                    ModelBProbabilityText = cachedB.Probability.ToString("P1", Turkish);
+
+                    if (cachedA is not null)
+                    {
+                        ModelADirection = cachedA.Direction;
+                        ModelADirectionText = FormatYon(cachedA.Direction);
+                        ModelAProbabilityText = cachedA.Probability.ToString("P1", Turkish);
+                    }
+                    else
+                    {
+                        ModelADirection = null;
+                        ModelADirectionText = "—";
+                        ModelAProbabilityText = "—";
+                    }
+
+                    ApplyPredictionHistory(symbol, existingPredictions);
+                    StatusMessage = "Kayıtlı güncel tahmin yüklendi.";
+                    return;
+                }
+            }
+
+            var predictor = _predictor;
+            var sonucB = await Task.Run(() => predictor.PredictNextDayAsync(symbol, referansTarih, ModelNames.B, ct), ct);
             TargetDateText = $"Hedef işlem günü: {sonucB.ForDate.ToString("dd.MM.yyyy", Turkish)}";
 
             ModelBDirection = sonucB.Direction;
@@ -340,7 +395,7 @@ public sealed partial class PredictionPanelViewModel
 
             if (_modelStore.HasModel(ModelStore.DirectionModelA))
             {
-                var sonucA = await _predictor.PredictNextDayAsync(symbol, referansTarih, ModelNames.A, ct);
+                var sonucA = await Task.Run(() => predictor.PredictNextDayAsync(symbol, referansTarih, ModelNames.A, ct), ct);
                 ModelADirection = sonucA.Direction;
                 ModelADirectionText = FormatYon(sonucA.Direction);
                 ModelAProbabilityText = sonucA.Probability.ToString("P1", Turkish);
@@ -377,49 +432,54 @@ public sealed partial class PredictionPanelViewModel
         try
         {
             var all = await _repository.GetPredictionsAsync(symbol, 30, ct);
-            var modelBOnly = all
-                .Where(p => string.Equals(p.ModelName, ModelNames.B, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-            var selected = modelBOnly.Count > 0 ? modelBOnly : all.ToList();
-
-            var orderedAsc = selected
-                .OrderBy(p => p.ForDate)
-                .ToList();
-            HistoryPoints = orderedAsc;
-
-            PredictionHistory.Clear();
-            foreach (var p in orderedAsc.OrderByDescending(x => x.ForDate).Take(12))
-            {
-                PredictionHistory.Add(new PredictionHistoryItemViewModel(
-                    p.ForDate,
-                    p.Direction,
-                    p.Probability,
-                    p.ActualDirection));
-            }
-
-            if (orderedAsc.Count == 0)
-            {
-                HistorySummaryText = $"{symbol} için henüz kaydedilmiş tahmin geçmişi yok.";
-                return;
-            }
-
-            var evaluated = orderedAsc.Where(p => p.ActualDirection.HasValue).ToList();
-            if (evaluated.Count == 0)
-            {
-                HistorySummaryText = $"{symbol} · {orderedAsc.Count} tahmin (gerçekleşen kapanış bekleniyor)";
-                return;
-            }
-
-            int hits = evaluated.Count(p => p.ActualDirection!.Value == p.Direction);
-            double hitRate = (double)hits / evaluated.Count;
-            HistorySummaryText = string.Create(
-                Turkish,
-                $"{symbol} · {orderedAsc.Count} tahmin · {hits}/{evaluated.Count} isabet ({hitRate:P1})");
+            ApplyPredictionHistory(symbol, all);
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Tahmin geçmişi yüklenemedi: {Symbol}", symbol);
         }
+    }
+
+    private void ApplyPredictionHistory(string symbol, IReadOnlyList<Prediction> all)
+    {
+        var modelBOnly = all
+            .Where(p => string.Equals(p.ModelName, ModelNames.B, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var selected = modelBOnly.Count > 0 ? modelBOnly : all.ToList();
+
+        var orderedAsc = selected
+            .OrderBy(p => p.ForDate)
+            .ToList();
+        HistoryPoints = orderedAsc;
+
+        PredictionHistory.Clear();
+        foreach (var p in orderedAsc.OrderByDescending(x => x.ForDate).Take(12))
+        {
+            PredictionHistory.Add(new PredictionHistoryItemViewModel(
+                p.ForDate,
+                p.Direction,
+                p.Probability,
+                p.ActualDirection));
+        }
+
+        if (orderedAsc.Count == 0)
+        {
+            HistorySummaryText = $"{symbol} için henüz kaydedilmiş tahmin geçmişi yok.";
+            return;
+        }
+
+        var evaluated = orderedAsc.Where(p => p.ActualDirection.HasValue).ToList();
+        if (evaluated.Count == 0)
+        {
+            HistorySummaryText = $"{symbol} · {orderedAsc.Count} tahmin (gerçekleşen kapanış bekleniyor)";
+            return;
+        }
+
+        int hits = evaluated.Count(p => p.ActualDirection!.Value == p.Direction);
+        double hitRate = (double)hits / evaluated.Count;
+        HistorySummaryText = string.Create(
+            Turkish,
+            $"{symbol} · {orderedAsc.Count} tahmin · {hits}/{evaluated.Count} isabet ({hitRate:P1})");
     }
 
     private void SonuclariSifirla()

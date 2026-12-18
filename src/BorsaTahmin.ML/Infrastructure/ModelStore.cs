@@ -29,9 +29,11 @@ public sealed class ModelStore(MLContext ml, IOptions<AppOptions> options, ILogg
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
-    private readonly ConcurrentDictionary<string, ITransformer> _models = new();
+    private readonly ConcurrentDictionary<string, CachedModel> _models = new();
     private readonly Dictionary<(string File, Type In, Type Out), object> _engines = new();
     private readonly Lock _engineLock = new();
+
+    private sealed record CachedModel(string Path, DateTime LastWriteUtc, ITransformer Model);
 
     public MLContext Context => ml;
 
@@ -55,14 +57,35 @@ public sealed class ModelStore(MLContext ml, IOptions<AppOptions> options, ILogg
 
     public bool HasModel(string fileName) => FindModelPath(fileName) is not null;
 
-    /// <summary>Modeli yükler; bulunamazsa <see cref="ModelNotFoundException"/> fırlatır.</summary>
-    public ITransformer Load(string fileName) =>
-        _models.GetOrAdd(fileName, file =>
+    /// <summary>Modeli yükler; diskteki dosya güncellendiyse yeniden yükler, bulunamazsa <see cref="ModelNotFoundException"/> fırlatır.</summary>
+    public ITransformer Load(string fileName)
+    {
+        var path = FindModelPath(fileName) ?? throw new ModelNotFoundException(Path.Combine(ModelsDirectory, fileName));
+        var lastWriteUtc = File.GetLastWriteTimeUtc(path);
+
+        if (_models.TryGetValue(fileName, out var cached)
+            && string.Equals(cached.Path, path, StringComparison.Ordinal)
+            && cached.LastWriteUtc == lastWriteUtc)
         {
-            var path = FindModelPath(file) ?? throw new ModelNotFoundException(Path.Combine(ModelsDirectory, file));
+            return cached.Model;
+        }
+
+        lock (_engineLock)
+        {
+            if (_models.TryGetValue(fileName, out cached)
+                && string.Equals(cached.Path, path, StringComparison.Ordinal)
+                && cached.LastWriteUtc == lastWriteUtc)
+            {
+                return cached.Model;
+            }
+
+            var loaded = ml.Model.Load(path, out _);
+            _models[fileName] = new CachedModel(path, lastWriteUtc, loaded);
+            InvalidateEnginesLocked(fileName);
             logger.LogInformation("Model yüklendi: {Path}", path);
-            return ml.Model.Load(path, out _);
-        });
+            return loaded;
+        }
+    }
 
     /// <summary>Thread-safe tahmin.</summary>
     public TOut Predict<TIn, TOut>(string fileName, TIn input)
@@ -89,16 +112,22 @@ public sealed class ModelStore(MLContext ml, IOptions<AppOptions> options, ILogg
         Directory.CreateDirectory(ModelsDirectory);
         var path = Path.Combine(ModelsDirectory, fileName);
         ml.Model.Save(model, inputSchema, path);
-        _models[fileName] = model;
+        var lastWriteUtc = File.GetLastWriteTimeUtc(path);
         lock (_engineLock)
         {
-            foreach (var key in _engines.Keys.Where(k => k.File == fileName).ToList())
-            {
-                _engines.Remove(key);
-            }
+            _models[fileName] = new CachedModel(path, lastWriteUtc, model);
+            InvalidateEnginesLocked(fileName);
         }
 
         logger.LogInformation("Model kaydedildi: {Path}", path);
+    }
+
+    private void InvalidateEnginesLocked(string fileName)
+    {
+        foreach (var key in _engines.Keys.Where(k => k.File == fileName).ToList())
+        {
+            _engines.Remove(key);
+        }
     }
 
     public IReadOnlyList<ModelMetrics> ReadMetrics(string fileName)

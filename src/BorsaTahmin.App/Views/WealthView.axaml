@@ -1,0 +1,625 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BorsaTahmin.App.ViewModels"
+             xmlns:wealth="using:BorsaTahmin.Core.Wealth"
+             x:Class="BorsaTahmin.App.Views.WealthView"
+             x:DataType="vm:WealthViewModel">
+
+    <Border Classes="card" Padding="24,20">
+        <ScrollViewer>
+            <StackPanel Spacing="16">
+
+                <!-- Üst Satır: Başlık, Cüzdan/Para Birimi Seçici ve Canlı Fiyat Güncelleme -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="Çoklu Varlık ve Net Değer Yönetimi" Classes="card-title" FontSize="17" />
+                        <TextBlock Text="{Binding FxStatusSummary}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <ComboBox Classes="auth-select" ItemsSource="{Binding Portfolios}"
+                                  SelectedItem="{Binding SelectedPortfolioFilter}" Width="160" />
+                        <ComboBox Classes="auth-select" ItemsSource="{Binding BaseCurrencies}"
+                                  SelectedItem="{Binding SelectedBaseCurrency}" Width="88" />
+                        <Button Classes="accent" Content="Kurları &amp; Fiyatları Güncelle"
+                                Command="{Binding SyncLiveQuotesCommand}" Padding="14,7" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Canlı Kur / Altın / Kripto / Global Şeridi -->
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding LiveTickers}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,8" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:LiveTickerItemViewModel">
+                                <Border Background="#1A1B20" BorderBrush="{StaticResource CardBorderBrush}"
+                                        BorderThickness="1" CornerRadius="8" Padding="12,8" MinWidth="138">
+                                    <StackPanel Spacing="2">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBlock Text="{Binding Symbol}" FontWeight="Bold" FontSize="12" />
+                                            <TextBlock Grid.Column="1" Text="{Binding ChangeText}" FontSize="11"
+                                                       Classes.up="{Binding IsUp}" Classes.down="{Binding IsDown}" />
+                                        </Grid>
+                                        <TextBlock Text="{Binding PriceText}" FontSize="13" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding Source}" Classes="muted" FontSize="10" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <!-- 4 Net Değer KPI Kartı -->
+                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="12">
+                    <Border Classes="inset" Padding="14,12">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Net Değer (Varlık − Borç)" Classes="muted" FontSize="11" />
+                            <TextBlock Text="{Binding NetWorthText}" FontSize="18" FontWeight="Bold"
+                                       Foreground="{StaticResource MintBrush}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="1" Classes="inset" Padding="14,12">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Toplam Varlıklar" Classes="muted" FontSize="11" />
+                            <TextBlock Text="{Binding TotalAssetsText}" FontSize="18" FontWeight="Bold" />
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="2" Classes="inset" Padding="14,12">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Toplam Borç &amp; Krediler" Classes="muted" FontSize="11" />
+                            <TextBlock Text="{Binding TotalLiabilitiesText}" FontSize="18" FontWeight="Bold"
+                                       Foreground="{StaticResource DownBrush}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="3" Classes="inset" Padding="14,12">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Toplam Getiri (TL Bazlı K/Z)" Classes="muted" FontSize="11" />
+                            <TextBlock Text="{Binding TotalPnlText}" FontSize="16" FontWeight="Bold"
+                                       Classes.up="{Binding IsTotalPnlPositive}"
+                                       Classes.down="{Binding IsTotalPnlNegative}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Geri Bildirim Şeridi -->
+                <Border Classes="auth-feedback" Classes.error="{Binding IsError}" IsVisible="{Binding HasFeedback}">
+                    <TextBlock Text="{Binding FeedbackMessage}" />
+                </Border>
+
+                <!-- Alt Sekmeler -->
+                <Border Background="#1A1B20" BorderBrush="{StaticResource CardBorderBrush}"
+                        BorderThickness="1" CornerRadius="9" Padding="4" HorizontalAlignment="Left">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <Button Classes="auth-tab" Classes.active="{Binding IsAssetsTab}"
+                                Content="Varlıklar &amp; İşlemler" Command="{Binding SelectAssetsTabCommand}" Padding="14,7" />
+                        <Button Classes="auth-tab" Classes.active="{Binding IsDepositsBesTab}"
+                                Content="Mevduat, KKM &amp; BES" Command="{Binding SelectDepositsBesTabCommand}" Padding="14,7" />
+                        <Button Classes="auth-tab" Classes.active="{Binding IsLiabilitiesTab}"
+                                Content="Borç &amp; Krediler" Command="{Binding SelectLiabilitiesTabCommand}" Padding="14,7" />
+                        <Button Classes="auth-tab" Classes.active="{Binding IsApiSourcesTab}"
+                                Content="Veri Kaynakları &amp; API" Command="{Binding SelectApiSourcesTabCommand}" Padding="14,7" />
+                    </StackPanel>
+                </Border>
+
+                <!-- ======================= SEKME 0: VARLIKLAR & İŞLEMLER ======================= -->
+                <StackPanel Spacing="16" IsVisible="{Binding IsAssetsTab}">
+
+                    <!-- 4 Ana Kategori Dağılım Kartı -->
+                    <ItemsControl ItemsSource="{Binding CategorySummaries}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Rows="1" Columns="4" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:CategorySummaryItemViewModel">
+                                <Border Classes="inset" Padding="12,10" Margin="0,0,10,0">
+                                    <StackPanel Spacing="3">
+                                        <TextBlock Text="{Binding Title}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding ValueText}" FontSize="15" FontWeight="Bold" />
+                                        <TextBlock Text="{Binding DetailText}" Classes="muted" FontSize="11" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <Grid ColumnDefinitions="315,*" ColumnSpacing="14">
+
+                        <!-- Sol: Çoklu Varlık İşlem Defteri Formu -->
+                        <Border Classes="inset" Padding="16,14" VerticalAlignment="Top">
+                            <StackPanel Spacing="10">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="Yeni İşlem / Varlık Ekle" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <Button Grid.Column="1" Classes="chip" Content="+ Özel Varlık"
+                                            Command="{Binding ToggleCustomAssetFormCommand}" Padding="8,3" />
+                                </Grid>
+
+                                <!-- Yeni özel varlık formu -->
+                                <Border Background="#1A1B20" BorderBrush="{StaticResource CardBorderBrush}"
+                                        BorderThickness="1" CornerRadius="8" Padding="10"
+                                        IsVisible="{Binding ShowCustomAssetForm}">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Text="Özel Varlık Ekle (Ev, Startup, Hisse, Fon)" FontSize="11" Classes="muted" />
+                                        <TextBox Classes="auth-input" Text="{Binding CustomAssetSymbol}" PlaceholderText="Kod (ör. FON_XYZ)" />
+                                        <TextBox Classes="auth-input" Text="{Binding CustomAssetName}" PlaceholderText="Varlık Adı" />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                            <ComboBox Classes="auth-select" ItemsSource="{Binding CustomAssetCurrencies}"
+                                                      SelectedItem="{Binding CustomAssetCurrency}" HorizontalAlignment="Stretch" />
+                                            <Button Grid.Column="1" Classes="secondary" Content="Ekle" Command="{Binding AddCustomAssetCommand}" Padding="12,6" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Kategori & Varlık -->
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Varlık Sınıfı (14 Kategori)" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+                                    <ComboBox Classes="auth-select" ItemsSource="{Binding AssetClassOptions}"
+                                              SelectedItem="{Binding SelectedAssetClassOption}" HorizontalAlignment="Stretch" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Varlık" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+                                    <ComboBox Classes="auth-select" ItemsSource="{Binding FilteredAssets}"
+                                              SelectedItem="{Binding SelectedAsset}" HorizontalAlignment="Stretch">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="wealth:WealthAsset">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <TextBlock Text="{Binding Symbol}" FontWeight="SemiBold" Foreground="{StaticResource MintBrush}" />
+                                                    <TextBlock Text="·" Classes="muted" />
+                                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
+
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="İşlem Türü" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+                                    <ComboBox Classes="auth-select" ItemsSource="{Binding TransactionTypeOptions}"
+                                              SelectedItem="{Binding SelectedTxTypeOption}" HorizontalAlignment="Stretch" />
+                                </StackPanel>
+
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Miktar / Adet / Gram" Classes="muted" FontSize="11" />
+                                        <TextBox Classes="auth-input" Text="{Binding TxQuantityText}" PlaceholderText="10" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Text="Birim Fiyat" Classes="muted" FontSize="11" />
+                                        <TextBox Classes="auth-input" Text="{Binding TxUnitPriceText}" PlaceholderText="100,00" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid ColumnDefinitions="0.8*,1.1*,1.1*" ColumnSpacing="8">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Döviz" Classes="muted" FontSize="11" />
+                                        <TextBox Classes="auth-input" Text="{Binding TxCurrencyText}" PlaceholderText="TRY" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Text="İşlem Anı Kuru (TL)" Classes="muted" FontSize="11" />
+                                        <TextBox Classes="auth-input" Text="{Binding TxFxRateText}" PlaceholderText="1,00" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Spacing="4">
+                                        <TextBlock Text="Komisyon" Classes="muted" FontSize="11" />
+                                        <TextBox Classes="auth-input" Text="{Binding TxFeeText}" PlaceholderText="0" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- Vadeli Mevduat / KKM ek alanları -->
+                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6" IsVisible="{Binding IsSelectedTermDeposit}">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Faiz (%)" Classes="muted" FontSize="11" />
+                                        <TextBox Classes="auth-input" Text="{Binding TxInterestRateText}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Text="Vade (Gün)" Classes="muted" FontSize="11" />
+                                        <TextBox Classes="auth-input" Text="{Binding TxMaturityDaysText}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Spacing="4">
+                                        <TextBlock Text="Stopaj (%)" Classes="muted" FontSize="11" />
+                                        <TextBox Classes="auth-input" Text="{Binding TxWithholdingTaxText}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- BES ek alanı -->
+                                <StackPanel Spacing="4" IsVisible="{Binding IsSelectedBesOks}">
+                                    <TextBlock Text="Devlet Katkısı Oranı (%)" Classes="muted" FontSize="11" />
+                                    <TextBox Classes="auth-input" Text="{Binding TxStateContributionText}" />
+                                </StackPanel>
+
+                                <TextBox Classes="auth-input" Text="{Binding TxNotes}" PlaceholderText="Not (banka, vade veya açıklama)" />
+
+                                <!-- Ödeme Kartı (Alım ve Yatırma işlemlerinde) -->
+                                <StackPanel Spacing="8" IsVisible="{Binding RequiresCardPayment}">
+                                    <TextBlock Text="Ödeme Kartı" FontSize="11" FontWeight="SemiBold" Classes="muted" />
+
+                                    <Border Background="#1A1B20" BorderBrush="{StaticResource CardBorderBrush}"
+                                            BorderThickness="1" CornerRadius="9" Padding="4"
+                                            IsVisible="{Binding ShowSavedCardPicker}">
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="4">
+                                            <Button Classes="auth-tab" Classes.active="{Binding UseSavedCard}"
+                                                    Content="Kayıtlı Kart" Command="{Binding SelectUseSavedCardCommand}" Padding="8,5" FontSize="12" />
+                                            <Button Grid.Column="1" Classes="auth-tab" Classes.active="{Binding UseNewCard}"
+                                                    Content="Yeni Kart" Command="{Binding SelectUseNewCardCommand}" Padding="8,5" FontSize="12" />
+                                        </Grid>
+                                    </Border>
+
+                                    <ComboBox Classes="auth-select" ItemsSource="{Binding SavedCards}"
+                                              SelectedItem="{Binding SelectedSavedCard}"
+                                              IsVisible="{Binding ShowSavedCardPicker}"
+                                              IsEnabled="{Binding UseSavedCard}"
+                                              HorizontalAlignment="Stretch" />
+
+                                    <StackPanel Spacing="6" IsVisible="{Binding ShowCardNewFields}">
+                                        <TextBox Classes="auth-input" Text="{Binding CardHolderName}"
+                                                 PlaceholderText="Kart Üzerindeki Ad Soyad" />
+                                        <TextBox Classes="auth-input" Text="{Binding CardNumber}"
+                                                 PlaceholderText="Kart Numarası (16 hane)" MaxLength="23" />
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                            <TextBox Classes="auth-input" Text="{Binding CardExpiry}"
+                                                     PlaceholderText="SKT (AA/YY)" MaxLength="7" />
+                                            <TextBox Grid.Column="1" Classes="auth-input" Text="{Binding CardCvv}"
+                                                     PlaceholderText="CVV" PasswordChar="•" MaxLength="4" />
+                                        </Grid>
+                                        <TextBox Classes="auth-input" Text="{Binding CardNickname}"
+                                                 PlaceholderText="Kart Takma Adı (isteğe bağlı)" />
+                                        <CheckBox IsChecked="{Binding SaveCard}"
+                                                  Content="Bu kartı sisteme kaydet (Portföy ile ortak)" FontSize="11" />
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <!-- İşlem Tutarı Özeti -->
+                                <Border Background="#1A1B20" BorderBrush="{StaticResource CardBorderBrush}"
+                                        BorderThickness="1" CornerRadius="8" Padding="10,8">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBlock Text="Tahmini İşlem Tutarı" Classes="muted" FontSize="11" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding EstimatedTotalText}" FontSize="12"
+                                                   FontWeight="SemiBold" Foreground="{StaticResource MintBrush}" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Border>
+
+                                <Button Classes="accent" Content="{Binding SubmitTransactionButtonText}"
+                                        Command="{Binding AddTransactionCommand}"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Height="36" />
+
+                                <!-- Yeni Cüzdan Oluşturma -->
+                                <Border BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBox Classes="auth-input" Text="{Binding NewPortfolioName}" PlaceholderText="Yeni cüzdan (ör. Emeklilik)" />
+                                        <Button Grid.Column="1" Classes="secondary" Content="Cüzdan Aç"
+                                                Command="{Binding CreatePortfolioCommand}" Padding="10,6" FontSize="12" />
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Sağ: Güncel Pozisyonlar & İşlem Defteri -->
+                        <StackPanel Grid.Column="1" Spacing="16">
+
+                            <!-- Hızlı Kategori Filtre Çubuğu -->
+                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                <ItemsControl ItemsSource="{Binding QuickFilters}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,4" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:WealthQuickFilterItem">
+                                            <Button Classes="wealth-chip" Classes.active="{Binding IsActive}"
+                                                    Content="{Binding Label}"
+                                                    Command="{Binding $parent[UserControl].((vm:WealthViewModel)DataContext).SelectQuickFilterCommand}"
+                                                    CommandParameter="{Binding Key}" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+
+                            <Border Classes="inset" Padding="16,14">
+                                <StackPanel Spacing="10">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBlock Text="{Binding HoldingsSectionTitle}"
+                                                   FontSize="14" FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                            <Button Classes="secondary" Content="BIST Grafik &amp; Tahmine Git"
+                                                    FontSize="11" Padding="10,4"
+                                                    IsVisible="{Binding IsBistFilterActive}"
+                                                    Command="{Binding OpenBistOverviewCommand}" />
+                                            <Button Classes="chip" Content="Tümünü Göster" Padding="10,4"
+                                                    IsVisible="{Binding HasActiveCategoryFilter}"
+                                                    Command="{Binding ClearCategoryFilterCommand}" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <TextBlock IsVisible="{Binding !HasHoldings}" Classes="muted" FontSize="12" TextWrapping="Wrap"
+                                               Text="{Binding EmptyHoldingsMessage}" />
+
+                                    <StackPanel Spacing="8" IsVisible="{Binding HasHoldings}">
+                                        <Grid ColumnDefinitions="1.15*,0.55*,0.95*,1.05*,1.1*,1.35*" ColumnSpacing="6">
+                                            <TextBlock Text="Varlık" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+                                            <TextBlock Grid.Column="1" Text="Miktar" Classes="muted" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                            <TextBlock Grid.Column="2" Text="Ort. Maliyet" Classes="muted" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                            <TextBlock Grid.Column="3" Text="Piyasa Değeri" Classes="muted" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                            <TextBlock Grid.Column="4" Text="Döviz K/Z" Classes="muted" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                            <TextBlock Grid.Column="5" Text="TL Bazlı K/Z" Classes="muted" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                        </Grid>
+
+                                        <ItemsControl ItemsSource="{Binding Holdings}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:WealthHoldingItemViewModel">
+                                                    <Border BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,8">
+                                                        <Grid ColumnDefinitions="1.15*,0.55*,0.95*,1.05*,1.1*,1.35*" ColumnSpacing="6">
+                                                            <StackPanel>
+                                                                <TextBlock Text="{Binding Symbol}" FontWeight="Bold" FontSize="12" />
+                                                                <TextBlock Text="{Binding ClassName}" Classes="muted" FontSize="10" TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Text="{Binding ExtraNote}" FontSize="10" Foreground="{StaticResource MintBrush}"
+                                                                           TextTrimming="CharacterEllipsis"
+                                                                           IsVisible="{Binding ExtraNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                            </StackPanel>
+                                                            <TextBlock Grid.Column="1" Text="{Binding QuantityText}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding AvgCostNativeText}" FontSize="11" HorizontalAlignment="Right" />
+                                                                <TextBlock Text="{Binding AvgCostTryText}" Classes="muted" FontSize="10" HorizontalAlignment="Right" />
+                                                            </StackPanel>
+                                                            <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding MarketValueTryText}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                                                <TextBlock Text="{Binding MarketValueNativeText}" Classes="muted" FontSize="10" HorizontalAlignment="Right" />
+                                                            </StackPanel>
+                                                            <TextBlock Grid.Column="4" Text="{Binding PnlNativeText}" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                                       Classes.up="{Binding IsUp}" Classes.down="{Binding IsDown}" />
+                                                            <TextBlock Grid.Column="5" Text="{Binding PnlTryText}" FontSize="11" FontWeight="SemiBold"
+                                                                       HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                                       Classes.up="{Binding IsUp}" Classes.down="{Binding IsDown}" />
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Son İşlem Defteri -->
+                            <Border Classes="inset" Padding="16,14">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="İşlem Defteri (Append-Only · Kur Kilitli)" FontSize="14" FontWeight="SemiBold" />
+                                    <TextBlock IsVisible="{Binding !HasTransactions}" Classes="muted" FontSize="12" Text="Kayıtlı işlem bulunmuyor." />
+                                    <ItemsControl ItemsSource="{Binding Transactions}" IsVisible="{Binding HasTransactions}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:WealthTransactionRowViewModel">
+                                                <Border BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,6">
+                                                    <Grid ColumnDefinitions="0.9*,0.8*,0.7*,0.7*,0.9*,0.8*,1*,Auto" ColumnSpacing="8">
+                                                        <TextBlock Text="{Binding TimestampText}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
+                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                                            <TextBlock Text="{Binding TypeText}" FontSize="11" FontWeight="SemiBold" />
+                                                            <TextBlock Text="{Binding Notes}" FontSize="10" Foreground="{StaticResource MintBrush}"
+                                                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Notes}"
+                                                                       IsVisible="{Binding HasNotes}" />
+                                                        </StackPanel>
+                                                        <TextBlock Grid.Column="2" Text="{Binding Symbol}" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="3" Text="{Binding QuantityText}" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="4" Text="{Binding UnitPriceText}" Classes="muted" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="5" Text="{Binding FxRateText}" Classes="muted" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="6" Text="{Binding TotalTryText}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                        <Button Grid.Column="7" Classes="danger-outline" Content="Sil" Padding="8,2" FontSize="10"
+                                                                IsVisible="{Binding CanDelete}"
+                                                                Command="{Binding $parent[UserControl].((vm:WealthViewModel)DataContext).DeleteTransactionCommand}"
+                                                                CommandParameter="{Binding}" />
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+
+                <!-- ======================= SEKME 1: MEVDUAT, KKM & BES ======================= -->
+                <Grid ColumnDefinitions="360,*" ColumnSpacing="16" IsVisible="{Binding IsDepositsBesTab}">
+                    <Border Classes="inset" Padding="16,14" VerticalAlignment="Top">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Vadeli Mevduat / KKM Stopaj Hesaplayıcı" FontSize="14" FontWeight="SemiBold" />
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Anapara (TL)" Classes="muted" FontSize="11" />
+                                <TextBox Classes="auth-input" Text="{Binding SimPrincipalText}" />
+                            </StackPanel>
+                            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Yıllık Faiz (%)" Classes="muted" FontSize="11" />
+                                    <TextBox Classes="auth-input" Text="{Binding SimAnnualRateText}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="4">
+                                    <TextBlock Text="Vade (Gün)" Classes="muted" FontSize="11" />
+                                    <TextBox Classes="auth-input" Text="{Binding SimDaysText}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Spacing="4">
+                                    <TextBlock Text="Stopaj (%)" Classes="muted" FontSize="11" />
+                                    <TextBox Classes="auth-input" Text="{Binding SimWithholdingTaxText}" />
+                                </StackPanel>
+                            </Grid>
+
+                            <Border Background="#1A1B20" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
+                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
+                                    <TextBlock Text="Brüt Faiz" Classes="muted" FontSize="12" />
+                                    <TextBlock Grid.Column="1" Text="{Binding SimGrossInterestText}" FontSize="12" />
+                                    <TextBlock Grid.Row="1" Text="Stopaj Kesintisi" Classes="muted" FontSize="12" />
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SimTaxText}" Foreground="{StaticResource DownBrush}" FontSize="12" />
+                                    <TextBlock Grid.Row="2" Text="Net Getiri" Classes="muted" FontSize="12" />
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SimNetInterestText}" Foreground="{StaticResource UpBrush}" FontWeight="SemiBold" FontSize="12" />
+                                    <TextBlock Grid.Row="3" Text="Vade Sonu Toplam" FontWeight="Bold" FontSize="13" />
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SimMaturityTotalText}" Foreground="{StaticResource MintBrush}" FontWeight="Bold" FontSize="14" />
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="1" Classes="inset" Padding="16,14">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Aktif Mevduat, KKM ve BES / OKS Varlıkları" FontSize="14" FontWeight="SemiBold" />
+                            <TextBlock IsVisible="{Binding !HasDepositOrBes}" Classes="muted" FontSize="12"
+                                       Text="Henüz Vadeli Mevduat, KKM veya BES kaydı eklenmedi. 'Varlıklar &amp; İşlemler' sekmesinden MEVDUAT_TL / KKM_TL / BES_STANDART seçerek ekleyebilirsiniz." TextWrapping="Wrap" />
+                            <ItemsControl ItemsSource="{Binding DepositAndBesHoldings}" IsVisible="{Binding HasDepositOrBes}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:WealthHoldingItemViewModel">
+                                        <Border BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,8">
+                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="16">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Symbol}" FontWeight="Bold" FontSize="13" />
+                                                    <TextBlock Text="{Binding ExtraNote}" Foreground="{StaticResource MintBrush}" FontSize="11" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" Text="{Binding AvgCostTryText}" Classes="muted" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="2" Text="{Binding MarketValueTryText}" FontWeight="Bold" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- ======================= SEKME 2: BORÇ & KREDİLER ======================= -->
+                <Grid ColumnDefinitions="340,*" ColumnSpacing="16" IsVisible="{Binding IsLiabilitiesTab}">
+                    <Border Classes="inset" Padding="16,14" VerticalAlignment="Top">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Kredi / Borç Ekle" FontSize="14" FontWeight="SemiBold" />
+                            <TextBox Classes="auth-input" Text="{Binding LiabilityTitle}" PlaceholderText="Başlık (ör. Konut Kredisi)" />
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Para Birimi" Classes="muted" FontSize="11" />
+                                    <ComboBox Classes="auth-select" ItemsSource="{Binding LiabilityCurrencies}"
+                                              SelectedItem="{Binding SelectedLiabilityCurrency}" HorizontalAlignment="Stretch" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="4">
+                                    <TextBlock Text="Kalan Anapara" Classes="muted" FontSize="11" />
+                                    <TextBox Classes="auth-input" Text="{Binding LiabilityPrincipalText}" PlaceholderText="500000" />
+                                </StackPanel>
+                            </Grid>
+                            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Faiz (%)" Classes="muted" FontSize="11" />
+                                    <TextBox Classes="auth-input" Text="{Binding LiabilityRateText}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="4">
+                                    <TextBlock Text="Kalan Taksit" Classes="muted" FontSize="11" />
+                                    <TextBox Classes="auth-input" Text="{Binding LiabilityInstallmentsText}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Spacing="4">
+                                    <TextBlock Text="Aylık Taksit" Classes="muted" FontSize="11" />
+                                    <TextBox Classes="auth-input" Text="{Binding LiabilityMonthlyText}" PlaceholderText="Oto" />
+                                </StackPanel>
+                            </Grid>
+                            <Button Classes="sell-accent" Content="Borç Kaydı Ekle" Command="{Binding AddLiabilityCommand}"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Height="36" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="1" Classes="inset" Padding="16,14">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Aktif Kredi ve Borç Takvimi" FontSize="14" FontWeight="SemiBold" />
+                            <TextBlock IsVisible="{Binding !HasLiabilities}" Classes="muted" FontSize="12" Text="Kayıtlı borç veya kredi bulunmuyor." />
+                            <ItemsControl ItemsSource="{Binding Liabilities}" IsVisible="{Binding HasLiabilities}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:WealthLiabilityItemViewModel">
+                                        <Border BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,8">
+                                            <Grid ColumnDefinitions="1.3*,1*,1*,Auto,Auto" ColumnSpacing="10">
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" />
+                                                    <TextBlock Text="{Binding InstallmentInfoText}" Classes="muted" FontSize="11" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" Text="{Binding MonthlyText}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding PrincipalTryText}" FontWeight="Bold" HorizontalAlignment="Right" Foreground="{StaticResource DownBrush}" />
+                                                    <TextBlock Text="{Binding PrincipalNativeText}" Classes="muted" FontSize="10" HorizontalAlignment="Right" />
+                                                </StackPanel>
+                                                <Button Grid.Column="3" Classes="chip" Content="Taksit Öde"
+                                                        Command="{Binding $parent[UserControl].((vm:WealthViewModel)DataContext).PayInstallmentCommand}"
+                                                        CommandParameter="{Binding}" Padding="10,4" />
+                                                <Button Grid.Column="4" Classes="danger-outline" Content="Sil"
+                                                        Command="{Binding $parent[UserControl].((vm:WealthViewModel)DataContext).DeleteLiabilityCommand}"
+                                                        CommandParameter="{Binding}" Padding="10,4" FontSize="11" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- ======================= SEKME 3: VERİ KAYNAKLARI & ŞİFRELİ API ======================= -->
+                <StackPanel Spacing="16" IsVisible="{Binding IsApiSourcesTab}">
+                    <Border Classes="inset" Padding="16,14">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="Türkiye &amp; Global Veri Kaynakları Mimarisi" FontSize="14" FontWeight="SemiBold" />
+                            <TextBlock Text="Açık kaynaklar: TCMB XML (today.xml), BtcTurk &amp; Binance Public Ticker, Yahoo Finance (BIST, ABD Hisse/ETF, Emtia). İsteğe bağlı kurumsal/kullanıcı anahtarları yerel AES-256-GCM ile şifrelenir."
+                                       Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+                        <Border Classes="inset" Padding="16,14">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Sistem API Anahtarı Ekle (.env / Yerel Şifreli)" FontSize="13" FontWeight="SemiBold" />
+                                <ComboBox Classes="auth-select" ItemsSource="{Binding SystemProviderNames}"
+                                          SelectedItem="{Binding SelectedSystemProviderName}" HorizontalAlignment="Stretch" />
+                                <TextBlock Text="{Binding SelectedSystemProviderDescription}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                                <TextBox Classes="auth-input" Text="{Binding SystemApiKeyInput}" PlaceholderText="API Key" PasswordChar="•" />
+                                <TextBox Classes="auth-input" Text="{Binding SystemApiSecretInput}" PlaceholderText="API Secret (varsa)" PasswordChar="•" />
+                                <Button Classes="secondary" Content="Şifreli Kaydet" Command="{Binding SaveSystemApiKeyCommand}"
+                                        HorizontalAlignment="Right" Padding="14,6" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="1" Classes="inset" Padding="16,14">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Kullanıcı Kripto Borsa Bağlantısı (Sadece Okuma)" FontSize="13" FontWeight="SemiBold" />
+                                <ComboBox Classes="auth-select" ItemsSource="{Binding ExchangeNames}"
+                                          SelectedItem="{Binding SelectedExchangeName}" HorizontalAlignment="Stretch" />
+                                <TextBox Classes="auth-input" Text="{Binding ExchangeApiKeyInput}" PlaceholderText="Read-Only API Key" PasswordChar="•" />
+                                <TextBox Classes="auth-input" Text="{Binding ExchangeApiSecretInput}" PlaceholderText="Read-Only API Secret" PasswordChar="•" />
+                                <CheckBox IsChecked="{Binding ExchangeReadOnlyConfirmed}"
+                                          Content="Para çekme ve al-sat yetkisi kapalı (Sadece Okuma / Read-Only)" FontSize="11" />
+                                <Button Classes="accent" Content="Borsa Anahtarını Şifreli Bağla" Command="{Binding SaveUserExchangeCommand}"
+                                        HorizontalAlignment="Right" Padding="14,6" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <Border Classes="inset" Padding="16,14" IsVisible="{Binding HasApiConnections}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="Kayıtlı Şifreli Bağlantılar" FontSize="13" FontWeight="SemiBold" />
+                            <ItemsControl ItemsSource="{Binding ApiConnections}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ApiConnectionItemViewModel">
+                                        <Border BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,6">
+                                            <Grid ColumnDefinitions="1.3*,1*,1.2*,1.3*,Auto" ColumnSpacing="10">
+                                                <TextBlock Text="{Binding ProviderName}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{Binding ScopeText}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="2" Text="{Binding MaskedKey}" FontSize="12" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="3" Text="{Binding StatusText}" Foreground="{StaticResource MintBrush}" FontSize="11" VerticalAlignment="Center" />
+                                                <Button Grid.Column="4" Classes="danger-outline" Content="Sil" Padding="10,3" FontSize="11"
+                                                        Command="{Binding $parent[UserControl].((vm:WealthViewModel)DataContext).DeleteConnectionCommand}"
+                                                        CommandParameter="{Binding}" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+            </StackPanel>
+        </ScrollViewer>
+    </Border>
+</UserControl>

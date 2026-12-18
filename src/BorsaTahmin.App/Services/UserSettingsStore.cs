@@ -13,6 +13,9 @@ public sealed class UserSettings
 
     /// <summary>"Oturumu açık tut" seçildiyse hatırlanan e-posta adresi.</summary>
     public string? RememberedEmail { get; set; }
+
+    /// <summary>Kullanıcı uygulama içi adım adım rehberi tamamladı veya kapattı mı?</summary>
+    public bool HasSeenGuide { get; set; }
 }
 
 public interface IUserSettingsStore

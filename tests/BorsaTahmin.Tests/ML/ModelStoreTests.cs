@@ -48,6 +48,52 @@ public sealed class ModelStoreTests
         Assert.All(results, r => Assert.Equal(expected, r));
     }
 
+    [Fact]
+    public void DisktekiModelGuncellenince_YenidenYuklenir()
+    {
+        var directory = EmptyDirectory();
+        try
+        {
+            var trainer = CreateStore(directory);
+            var reader = CreateStore(directory);
+            var ml = trainer.Context;
+
+            // İlk model: y = 2x
+            var data1 = ml.Data.LoadFromEnumerable(Enumerable.Range(0, 50).Select(i => new Point { X = i, Label = 2 * i }));
+            var model1 = ml.Transforms.Concatenate("Features", nameof(Point.X))
+                .Append(ml.Regression.Trainers.Sdca(maximumNumberOfIterations: 100))
+                .Fit(data1);
+            var expected1 = ml.Model.CreatePredictionEngine<Point, Score>(model1).Predict(new Point { X = 10 }).Value;
+            trainer.Save(model1, data1.Schema, "reload_model.zip");
+            var path = reader.FindModelPath("reload_model.zip")!;
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(-5));
+
+            var firstPred = reader.Predict<Point, Score>("reload_model.zip", new Point { X = 10 }).Value;
+            Assert.Equal(expected1, firstPred);
+
+            // İkinci model: y = 2x + 100 (farklı yazım zamanı ile diske yazılır)
+            var data2 = ml.Data.LoadFromEnumerable(Enumerable.Range(0, 50).Select(i => new Point { X = i, Label = (2 * i) + 100 }));
+            var model2 = ml.Transforms.Concatenate("Features", nameof(Point.X))
+                .Append(ml.Regression.Trainers.Sdca(maximumNumberOfIterations: 100))
+                .Fit(data2);
+            var expected2 = ml.Model.CreatePredictionEngine<Point, Score>(model2).Predict(new Point { X = 10 }).Value;
+            Assert.NotEqual(expected1, expected2);
+
+            trainer.Save(model2, data2.Schema, "reload_model.zip");
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+
+            var secondPred = reader.Predict<Point, Score>("reload_model.zip", new Point { X = 10 }).Value;
+            Assert.Equal(expected2, secondPred);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
     private static ModelStore CreateStore(string directory) => new(
         new MLContext(seed: 42),
         Options.Create(new AppOptions { UserDataDirectory = directory }),

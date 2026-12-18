@@ -8,7 +8,9 @@ using BorsaTahmin.App.Views;
 using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Entities;
 using BorsaTahmin.Core.Models;
+using BorsaTahmin.ML.Features;
 using BorsaTahmin.ML.Infrastructure;
+using BorsaTahmin.ML.Prediction;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -138,5 +140,70 @@ public sealed class ChartAndPredictionHistoryTests
         var historyPath = Path.Combine(AppContext.BaseDirectory, "prediction-history.png");
         historyFrame.Save(historyPath, new PngBitmapEncoderOptions());
         Assert.True(File.Exists(historyPath));
+    }
+
+    [Fact]
+    public async Task PredictionPanel_GuncelKayitliTahminVarsaMlTekrarCalistirmaz()
+    {
+        var tempModelsDir = Path.Combine(Path.GetTempPath(), "borsa-pred-cache-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempModelsDir);
+        try
+        {
+            var modelFile = Path.Combine(tempModelsDir, ModelStore.DirectionModelB);
+            File.WriteAllText(modelFile, "stub");
+            File.SetLastWriteTimeUtc(modelFile, DateTime.UtcNow.AddMinutes(-10));
+
+            var bars = TestServices.SampleBars("THYAO", 300m, 1);
+            var targetDay = BistIslemTakvimi.ErtesiIslemGunu(bars[^1].Date);
+
+            var repository = Substitute.For<IMarketDataRepository>();
+            repository.GetPricesAsync("THYAO", Arg.Any<DateOnly>(), Arg.Any<CancellationToken>())
+                .Returns(Task.FromResult<IReadOnlyList<PriceBar>>(bars));
+            repository.GetPredictionsAsync("THYAO", Arg.Any<int>(), Arg.Any<CancellationToken>())
+                .Returns(Task.FromResult<IReadOnlyList<Prediction>>(
+                [
+                    new Prediction
+                    {
+                        Symbol = "THYAO",
+                        ForDate = targetDay,
+                        ModelName = ModelNames.B,
+                        Direction = Direction.Yukselis,
+                        Probability = 0.74f,
+                        CreatedAt = DateTime.UtcNow
+                    }
+                ]));
+
+            var predictor = Substitute.For<IDirectionPredictor>();
+            predictor.PredictNextDayAsync("THYAO", bars[^1].Date, ModelNames.B, Arg.Any<CancellationToken>())
+                .Returns(new DirectionResult("THYAO", targetDay, ModelNames.B, Direction.Dusus, 0.61f));
+
+            var opt = TestServices.CreateOptions();
+            opt.ModelsDirectory = tempModelsDir;
+            var models = new ModelStore(new MLContext(seed: 42), Options.Create(opt), NullLogger<ModelStore>.Instance);
+            var vm = new PredictionPanelViewModel(
+                new WeakReferenceMessenger(),
+                predictor,
+                repository,
+                models,
+                NullLogger<PredictionPanelViewModel>.Instance);
+
+            // İlk geçiş: güncel kayıtlı tahmin olduğu için ML yeniden çalıştırılmamalı
+            await vm.PredictForSymbolAsync("THYAO", forceRecalculate: false, Ct);
+            await predictor.DidNotReceive().PredictNextDayAsync(Arg.Any<string>(), Arg.Any<DateOnly>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+            Assert.Equal(Direction.Yukselis, vm.ModelBDirection);
+            Assert.Equal("Kayıtlı güncel tahmin yüklendi.", vm.StatusMessage);
+
+            // forceRecalculate: true (Yenile düğmesi / yeni veri) ML tahminini çalıştırmalı
+            await vm.PredictForSymbolAsync("THYAO", forceRecalculate: true, Ct);
+            await predictor.Received(1).PredictNextDayAsync("THYAO", bars[^1].Date, ModelNames.B, Arg.Any<CancellationToken>());
+            Assert.Equal(Direction.Dusus, vm.ModelBDirection);
+        }
+        finally
+        {
+            if (Directory.Exists(tempModelsDir))
+            {
+                Directory.Delete(tempModelsDir, recursive: true);
+            }
+        }
     }
 }

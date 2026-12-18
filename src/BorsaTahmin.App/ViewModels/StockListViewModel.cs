@@ -4,7 +4,9 @@ using Avalonia;
 using BorsaTahmin.App.Messages;
 using BorsaTahmin.App.Services;
 using BorsaTahmin.Core.Abstractions;
+using BorsaTahmin.Core.Entities;
 using BorsaTahmin.Core.Options;
+using BorsaTahmin.Data.Persistence;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
@@ -75,25 +77,34 @@ public sealed partial class StockListViewModel : ViewModelBase, IRecipient<DataR
     public async Task RefreshQuotesAsync(CancellationToken ct = default)
     {
         var from = DateOnly.FromDateTime(DateTime.Today.AddDays(-30));
+        if (_repository is SqliteMarketDataRepository sqliteRepo)
+        {
+            try
+            {
+                var allBars = await sqliteRepo.GetPricesForSymbolsAsync(Stocks.Select(s => s.Symbol), from, ct);
+                foreach (var item in Stocks)
+                {
+                    if (allBars.TryGetValue(item.Symbol, out var bars))
+                    {
+                        ApplyBarsToItem(item, bars);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Toplu fiyat özeti okunamadı");
+            }
+
+            QuotesRefreshed?.Invoke();
+            return;
+        }
+
         foreach (var item in Stocks)
         {
             try
             {
                 var bars = await _repository.GetPricesAsync(item.Symbol, from, ct);
-                if (bars.Count == 0)
-                {
-                    continue;
-                }
-
-                var last = bars[^1];
-                item.LastClose = last.Close;
-                item.LastDate = last.Date;
-                // Mini grafik: x = gün sırası, y = −kapanış (ekranda y aşağı doğru artar). Polyline kutuya sığdırır.
-                item.Sparkline = bars.Select((b, i) => new Point(i, -(double)b.Close)).ToList();
-                if (bars.Count >= 2 && bars[^2].Close != 0)
-                {
-                    item.ChangePercent = (double)((last.Close - bars[^2].Close) / bars[^2].Close * 100);
-                }
+                ApplyBarsToItem(item, bars);
             }
             catch (Exception ex)
             {
@@ -102,6 +113,24 @@ public sealed partial class StockListViewModel : ViewModelBase, IRecipient<DataR
         }
 
         QuotesRefreshed?.Invoke();
+    }
+
+    private static void ApplyBarsToItem(StockItemViewModel item, IReadOnlyList<PriceBar> bars)
+    {
+        if (bars.Count == 0)
+        {
+            return;
+        }
+
+        var last = bars[^1];
+        item.LastClose = last.Close;
+        item.LastDate = last.Date;
+        // Mini grafik: x = gün sırası, y = −kapanış (ekranda y aşağı doğru artar). Polyline kutuya sığdırır.
+        item.Sparkline = bars.Select((b, i) => new Point(i, -(double)b.Close)).ToList();
+        if (bars.Count >= 2 && bars[^2].Close != 0)
+        {
+            item.ChangePercent = (double)((last.Close - bars[^2].Close) / bars[^2].Close * 100);
+        }
     }
 }
 

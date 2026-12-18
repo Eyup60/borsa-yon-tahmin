@@ -1,4 +1,5 @@
 using System.Globalization;
+using Avalonia.Media.Imaging;
 using BorsaTahmin.App.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -6,7 +7,18 @@ using Microsoft.Extensions.Logging;
 
 namespace BorsaTahmin.App.ViewModels;
 
-/// <summary>Kayıt olma ve giriş arayüzü (Giriş Yap / Kayıt Ol) durum ve komutlarını yönetir.</summary>
+public enum AuthStep
+{
+    Credentials,
+    TwoFactorChallenge,
+    TwoFactorSetup,
+    TwoFactorComplete,
+}
+
+/// <summary>
+/// Kayıt, zorunlu ilk kurulum QR eşleştirme ve 6 haneli Authenticator / tek kullanımlık kurtarma koduyla
+/// iki aşamalı oturum doğrulama akışlarını yönetir.
+/// </summary>
 public sealed partial class AuthViewModel : ObservableObject
 {
     private const int MinPasswordLength = 6;
@@ -24,17 +36,24 @@ public sealed partial class AuthViewModel : ObservableObject
         _authService = authService;
         _settingsStore = settingsStore;
         _logger = logger;
-
-        var remembered = _settingsStore.Load().RememberedEmail;
-        if (!string.IsNullOrWhiteSpace(remembered) && _authService.UserExists(remembered))
-        {
-            var normalized = remembered.Trim().ToLowerInvariant();
-            _currentUserEmail = normalized;
-            _currentUserDisplayName = _authService.GetProfile(normalized)?.DisplayName;
-            _rememberMe = true;
-            _isAuthenticated = true;
-        }
     }
+
+    public Action<string>? CopyToClipboard { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(
+        nameof(IsCredentialsStep),
+        nameof(IsTwoFactorChallengeStep),
+        nameof(IsTwoFactorSetupStep),
+        nameof(IsTwoFactorCompleteStep),
+        nameof(HeadingText),
+        nameof(SubtitleText))]
+    private AuthStep _currentStep = AuthStep.Credentials;
+
+    public bool IsCredentialsStep => CurrentStep == AuthStep.Credentials;
+    public bool IsTwoFactorChallengeStep => CurrentStep == AuthStep.TwoFactorChallenge;
+    public bool IsTwoFactorSetupStep => CurrentStep == AuthStep.TwoFactorSetup;
+    public bool IsTwoFactorCompleteStep => CurrentStep == AuthStep.TwoFactorComplete;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(
@@ -69,7 +88,43 @@ public sealed partial class AuthViewModel : ObservableObject
     public string PasswordToggleText => ShowPassword ? "Gizle" : "Göster";
 
     [ObservableProperty]
+    private string _pendingEmail = "";
+
+    [ObservableProperty]
+    private string _twoFactorCode = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(
+        nameof(TwoFactorCodePrompt),
+        nameof(TwoFactorCodePlaceholder),
+        nameof(ToggleRecoveryCodeText),
+        nameof(TwoFactorCodeMaxLength))]
+    private bool _useRecoveryCode;
+
+    public string TwoFactorCodePrompt => UseRecoveryCode
+        ? "Tek kullanımlık kurtarma kodu"
+        : "6 haneli Authenticator kodu";
+
+    public string TwoFactorCodePlaceholder => UseRecoveryCode ? "XXXX-XXXX" : "000000";
+
+    public string ToggleRecoveryCodeText => UseRecoveryCode
+        ? "6 haneli Authenticator koduna dön"
+        : "Telefonunuza erişemiyor musunuz? Kurtarma kodu kullan";
+
+    public int TwoFactorCodeMaxLength => UseRecoveryCode ? 12 : 7;
+
+    [ObservableProperty]
+    private WriteableBitmap? _qrCodeBitmap;
+
+    internal string? PendingSetupSecretBase32 { get; private set; }
+
+    [ObservableProperty]
+    private IReadOnlyList<string> _setupRecoveryCodes = [];
+
+    [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SubmitCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConfirmTwoFactorSetupCommand))]
+    [NotifyCanExecuteChangedFor(nameof(VerifyTwoFactorLoginCommand))]
     private bool _isBusy;
 
     [ObservableProperty]
@@ -100,11 +155,23 @@ public sealed partial class AuthViewModel : ObservableObject
 
     public string AvatarInitials => BuildInitials(CurrentUserDisplayName, CurrentUserEmail);
 
-    public string HeadingText => IsLoginMode ? "Tekrar hoş geldiniz" : "Yeni hesap oluşturun";
+    public string HeadingText => CurrentStep switch
+    {
+        AuthStep.TwoFactorChallenge => "İki Aşamalı Doğrulama",
+        AuthStep.TwoFactorSetup => "Authenticator ile Eşleştir",
+        AuthStep.TwoFactorComplete => "Kurtarma Kodlarınız Hazır",
+        _ => IsLoginMode ? "Tekrar hoş geldiniz" : "Yeni hesap oluşturun",
+    };
 
-    public string SubtitleText => IsLoginMode
-        ? "Devam etmek için e-posta adresiniz ve şifrenizle giriş yapın."
-        : "E-posta adresiniz ve şifrenizle hemen hesap oluşturun.";
+    public string SubtitleText => CurrentStep switch
+    {
+        AuthStep.TwoFactorChallenge => $"{PendingEmail} için telefonunuzdaki Authenticator kodunu girin.",
+        AuthStep.TwoFactorSetup => "QR kodu Google veya Microsoft Authenticator ile okutup 6 haneli kodu girin.",
+        AuthStep.TwoFactorComplete => "Telefonunuzu kaybederseniz yalnızca bu tek kullanımlık kodlarla erişebilirsiniz.",
+        _ => IsLoginMode
+            ? "Devam etmek için e-posta adresiniz ve şifrenizle giriş yapın."
+            : "E-posta adresiniz ve şifrenizle hemen hesap oluşturun.",
+    };
 
     public string SubmitButtonText => IsLoginMode ? "Giriş Yap" : "Kayıt Ol";
 
@@ -122,12 +189,19 @@ public sealed partial class AuthViewModel : ObservableObject
         IsAuthenticated = false;
         CurrentUserEmail = null;
         CurrentUserDisplayName = null;
+        PendingEmail = "";
         Password = "";
         ConfirmPassword = "";
+        TwoFactorCode = "";
+        UseRecoveryCode = false;
         RememberMe = false;
         ShowPassword = false;
         IsLoginMode = true;
+        CurrentStep = AuthStep.Credentials;
 
+        ReplaceQrBitmap(null);
+        SetupRecoveryCodes = [];
+        PendingSetupSecretBase32 = null;
         SaveRememberedEmail(null);
 
         IsError = false;
@@ -179,6 +253,7 @@ public sealed partial class AuthViewModel : ObservableObject
     private void SelectLoginMode()
     {
         IsLoginMode = true;
+        CurrentStep = AuthStep.Credentials;
         ConfirmPassword = "";
         ClearFeedback();
     }
@@ -187,6 +262,7 @@ public sealed partial class AuthViewModel : ObservableObject
     private void SelectRegisterMode()
     {
         IsLoginMode = false;
+        CurrentStep = AuthStep.Credentials;
         ClearFeedback();
     }
 
@@ -229,14 +305,29 @@ public sealed partial class AuthViewModel : ObservableObject
                 }
 
                 var result = await _authService.LoginAsync(Email, Password, ct);
+                if (result.RequiresTwoFactor)
+                {
+                    // Kayıtlı 2FA hesabı: QR gösterilmez, 6 haneli Authenticator veya kurtarma kodu istenir.
+                    PendingEmail = result.Email ?? Email.Trim().ToLowerInvariant();
+                    Password = "";
+                    TwoFactorCode = "";
+                    UseRecoveryCode = false;
+                    CurrentStep = AuthStep.TwoFactorChallenge;
+                    return;
+                }
+
                 if (!result.Success)
                 {
                     SetError(result.ErrorMessage ?? "E-posta adresi veya şifre hatalı.");
                     return;
                 }
 
-                CompleteSignIn(result.Email ?? Email.Trim().ToLowerInvariant(), RememberMe);
-                _logger.LogInformation("Kullanıcı oturum açtı: {Email}", CurrentUserEmail);
+                // İlk girişte henüz 2FA eşleştirilmemişse zorunlu tek seferlik QR kurulumuna geçir.
+                var signedInEmail = result.Email ?? Email.Trim().ToLowerInvariant();
+                if (!await TryEnterMandatoryTwoFactorSetupAsync(signedInEmail, ct))
+                {
+                    SetError("QR eşleştirme başlatılamadı. Lütfen tekrar deneyin.");
+                }
             }
             else
             {
@@ -265,8 +356,11 @@ public sealed partial class AuthViewModel : ObservableObject
                     return;
                 }
 
-                CompleteSignIn(result.Email ?? Email.Trim().ToLowerInvariant(), rememberEmail: false);
-                _logger.LogInformation("Yeni kullanıcı kaydı tamamlandı: {Email}", CurrentUserEmail);
+                var registeredEmail = result.Email ?? Email.Trim().ToLowerInvariant();
+                if (!await TryEnterMandatoryTwoFactorSetupAsync(registeredEmail, ct))
+                {
+                    SetError("QR eşleştirme başlatılamadı. Lütfen tekrar deneyin.");
+                }
             }
         }
         finally
@@ -275,20 +369,170 @@ public sealed partial class AuthViewModel : ObservableObject
         }
     }
 
+    [RelayCommand(CanExecute = nameof(CanSubmit))]
+    private async Task ConfirmTwoFactorSetupAsync(CancellationToken ct = default)
+    {
+        ClearFeedback();
+        if (string.IsNullOrWhiteSpace(PendingEmail))
+        {
+            SetError("Aktif kurulum oturumu bulunamadı.");
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _authService.ConfirmTwoFactorSetupAsync(PendingEmail, TwoFactorCode, ct);
+            if (!result.Success)
+            {
+                SetError(result.ErrorMessage ?? "6 haneli doğrulama kodu doğrulanamadı.");
+                return;
+            }
+
+            TwoFactorCode = "";
+            ReplaceQrBitmap(null);
+            CurrentStep = AuthStep.TwoFactorComplete;
+            _logger.LogInformation("2FA ilk kurulumu doğrulandı: {Email}", PendingEmail);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task CancelTwoFactorSetupAsync(CancellationToken ct = default)
+    {
+        ClearFeedback();
+        var email = PendingEmail;
+        if (!string.IsNullOrWhiteSpace(email))
+        {
+            await _authService.CancelTwoFactorSetupAsync(email, ct);
+            Email = email;
+        }
+
+        PendingEmail = "";
+        TwoFactorCode = "";
+        PendingSetupSecretBase32 = null;
+        SetupRecoveryCodes = [];
+        ReplaceQrBitmap(null);
+        CurrentStep = AuthStep.Credentials;
+    }
+
+    private async Task<bool> TryEnterMandatoryTwoFactorSetupAsync(string email, CancellationToken ct)
+    {
+        var setup = await _authService.BeginTwoFactorSetupAsync(email, ct);
+        if (setup is null)
+        {
+            return false;
+        }
+
+        PendingEmail = setup.Email;
+        Password = "";
+        ConfirmPassword = "";
+        TwoFactorCode = "";
+        PendingSetupSecretBase32 = setup.SecretBase32;
+        SetupRecoveryCodes = setup.RecoveryCodes;
+        ReplaceQrBitmap(QrCodeGenerator.TryRenderToBitmap(setup.OtpAuthUri, pixelsPerModule: 6, quietZoneModules: 3));
+        CurrentStep = AuthStep.TwoFactorSetup;
+        _logger.LogInformation("İlk kurulum için zorunlu 2FA QR eşleştirme adımı açıldı: {Email}", email);
+        return true;
+    }
+
+    [RelayCommand]
+    private void FinishTwoFactorSetup()
+    {
+        ClearFeedback();
+        var email = PendingEmail;
+        SetupRecoveryCodes = [];
+        PendingSetupSecretBase32 = null;
+        ReplaceQrBitmap(null);
+        CompleteSignIn(email);
+    }
+
+    [RelayCommand]
+    private void CopyRecoveryCodes()
+    {
+        if (SetupRecoveryCodes.Count == 0)
+        {
+            return;
+        }
+
+        CopyToClipboard?.Invoke(string.Join(Environment.NewLine, SetupRecoveryCodes));
+        IsError = false;
+        FeedbackMessage = "Kurtarma kodları panoya kopyalandı. Güvenli bir yerde saklayın.";
+    }
+
+    [RelayCommand(CanExecute = nameof(CanSubmit))]
+    private async Task VerifyTwoFactorLoginAsync(CancellationToken ct = default)
+    {
+        ClearFeedback();
+        if (string.IsNullOrWhiteSpace(PendingEmail))
+        {
+            SetError("Giriş oturumu bulunamadı.");
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _authService.VerifyTwoFactorLoginAsync(PendingEmail, TwoFactorCode, ct);
+            if (!result.Success)
+            {
+                SetError(result.ErrorMessage ?? "Doğrulama kodu geçersiz.");
+                return;
+            }
+
+            var signedInEmail = result.Email ?? PendingEmail;
+            TwoFactorCode = "";
+            UseRecoveryCode = false;
+            CompleteSignIn(signedInEmail);
+            _logger.LogInformation("Kullanıcı 2FA doğrulaması ile oturum açtı: {Email}", CurrentUserEmail);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleRecoveryCodeMode()
+    {
+        UseRecoveryCode = !UseRecoveryCode;
+        TwoFactorCode = "";
+        ClearFeedback();
+    }
+
+    [RelayCommand]
+    private void CancelTwoFactorChallenge()
+    {
+        PendingEmail = "";
+        TwoFactorCode = "";
+        UseRecoveryCode = false;
+        CurrentStep = AuthStep.Credentials;
+        ClearFeedback();
+    }
+
     [RelayCommand]
     private void Logout() => SignOutWithMessage("Oturum kapatıldı.");
 
     private bool CanSubmit() => !IsBusy;
 
-    private void CompleteSignIn(string email, bool rememberEmail)
+    private void CompleteSignIn(string email)
     {
         CurrentUserEmail = email;
         CurrentUserDisplayName = _authService.GetProfile(email)?.DisplayName;
+        PendingEmail = "";
         Email = email;
         Password = "";
         ConfirmPassword = "";
+        TwoFactorCode = "";
+        UseRecoveryCode = false;
         ShowPassword = false;
-        SaveRememberedEmail(rememberEmail ? email : null);
+        CurrentStep = AuthStep.Credentials;
+        ReplaceQrBitmap(null);
+
+        SaveRememberedEmail(null);
         IsAuthenticated = true;
     }
 
@@ -302,6 +546,13 @@ public sealed partial class AuthViewModel : ObservableObject
 
         settings.RememberedEmail = email;
         _settingsStore.Save(settings);
+    }
+
+    private void ReplaceQrBitmap(WriteableBitmap? next)
+    {
+        var old = QrCodeBitmap;
+        QrCodeBitmap = next;
+        old?.Dispose();
     }
 
     private void SetError(string message)

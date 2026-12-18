@@ -87,12 +87,43 @@ public sealed class IntentParserTests
     [InlineData("model karşılaştırma sayfasını aç", 1)]
     [InlineData("veri kaynaklarına git", 2)]
     [InlineData("genel bakışa dön", 0)]
+    [InlineData("profil sayfasını aç", 3)]
+    [InlineData("portföyü aç", 4)]
+    [InlineData("varlıklarımı aç", 5)]
+    [InlineData("hesaplamalar sayfasını aç", 6)]
+    [InlineData("formülleri göster", 6)]
     public void SayfaBulunur(string text, int page)
     {
         var result = TestServices.Parser.Parse(text);
 
         Assert.Equal(Intents.SayfaAc, result.Name);
         Assert.Equal(page, result.Page);
+    }
+
+    [Theory]
+    [InlineData("potansiyelin ne?", Intents.Yardim, null)]
+    [InlineData("10 THYAO al", AssistantActions.VarlikAl, "THYAO")]
+    [InlineData("5 gr altın al", AssistantActions.VarlikAl, "XAU_GR")]
+    [InlineData("0,05 BTC sat", AssistantActions.VarlikSat, "BTC")]
+    [InlineData("tüm ALTIN.S1 sat", AssistantActions.VarlikSat, "ALTIN.S1")]
+    [InlineData("altın alayım mı?", Intents.TavsiyeIste, null)]
+    [InlineData("portföy özetim", AssistantActions.PortfoyOzet, null)]
+    [InlineData("gram altın kaç TL?", AssistantActions.VarlikFiyatSor, "XAU_GR")]
+    [InlineData("dolar kaç TL?", AssistantActions.VarlikFiyatSor, "USD")]
+    [InlineData("100000 TL %45 32 gün mevduat hesapla", AssistantActions.MevduatHesapla, null)]
+    [InlineData("50000 TL BES hesapla", AssistantActions.BesHesapla, null)]
+    [InlineData("duygu eksenini kapat", AssistantActions.DuyguEkseniAyarla, null)]
+    [InlineData("para birimini USD yap", AssistantActions.ParaBirimiDegistir, null)]
+    [InlineData("api keylerin görevi ne?", AssistantActions.ApiBilgi, null)]
+    public void TumUygulamaKomutlariTaninir(string text, string expectedIntent, string? expectedSymbol)
+    {
+        var result = TestServices.Parser.Parse(text);
+
+        Assert.Equal(expectedIntent, result.Name);
+        if (expectedSymbol is not null)
+        {
+            Assert.Equal(expectedSymbol, result.Symbol);
+        }
     }
 
     [Theory]

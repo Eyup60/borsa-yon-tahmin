@@ -6,6 +6,7 @@
     <RootNamespace>BorsaTahmin.App</RootNamespace>
     <UserSecretsId>borsatahmin-grup11</UserSecretsId>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -26,6 +27,7 @@
 
   <ItemGroup>
     <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Assets\auth-bg.frames" CopyToOutputDirectory="PreserveNewest" />
     <!-- Repodaki eğitilmiş modeller uygulamanın yanına kopyalanır (paketle gelen modeller). -->
     <None Include="..\..\models\*.zip;..\..\models\*.json" LinkBase="models" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

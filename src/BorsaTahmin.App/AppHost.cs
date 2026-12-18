@@ -89,12 +89,15 @@ public static class AppHost
 
         services.AddSingleton<AuthViewModel>();
         services.AddSingleton<ProfileViewModel>();
+        services.AddSingleton<AppGuideViewModel>();
         services.AddSingleton<PortfolioViewModel>();
+        services.AddSingleton<WealthViewModel>();
         services.AddSingleton<StockListViewModel>();
         services.AddSingleton<ChartViewModel>();
         services.AddSingleton<PredictionPanelViewModel>();
         services.AddSingleton<NewsSentimentViewModel>();
         services.AddSingleton<DataSourcesViewModel>();
+        services.AddSingleton<MethodologyViewModel>();
         services.AddSingleton<AssistantViewModel>();
         services.AddSingleton<MainWindowViewModel>();
         return services;

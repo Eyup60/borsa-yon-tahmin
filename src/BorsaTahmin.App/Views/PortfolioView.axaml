@@ -8,17 +8,15 @@
         <ScrollViewer>
             <StackPanel Spacing="16">
 
-                <!-- Üst satır: bilgilendirme + sanal nakit / sıfırlama kontrolleri -->
+                <!-- Üst satır: başlık, açıklama ve sıfırlama kontrolleri -->
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                     <StackPanel Spacing="2" VerticalAlignment="Center">
                         <TextBlock Text="Simülasyon Portföyü" Classes="card-title" FontSize="17" />
-                        <TextBlock Text="Sanal bakiyeyle alım–satım alıştırması; gerçek para veya yatırım işlemi değildir."
+                        <TextBlock Text="Başlangıç nakdi 0 TL'dir. Hisse, altın, döviz, kripto ve tüm varlık alımlarınız burada birleşik görünür."
                                    Classes="muted" FontSize="12" TextWrapping="Wrap" />
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                        <Button Classes="secondary" Content="+10.000 TL Ekle"
-                                Command="{Binding DepositQuickCashCommand}" />
                         <Button Classes="danger-outline" Content="Sıfırla"
                                 Command="{Binding RequestResetCommand}"
                                 IsVisible="{Binding !IsResetConfirming}" />
@@ -50,7 +48,7 @@
 
                     <Border Grid.Column="2" Classes="inset" Padding="14,12">
                         <StackPanel Spacing="4">
-                            <TextBlock Text="Hisse Değeri" Classes="muted" FontSize="11" />
+                            <TextBlock Text="Toplam Varlık Değeri" Classes="muted" FontSize="11" />
                             <TextBlock Text="{Binding HoldingsValueText}" FontSize="18" FontWeight="Bold" />
                         </StackPanel>
                     </Border>
@@ -65,8 +63,8 @@
                     </Border>
                 </Grid>
 
-                <!-- Bölüm 2: Emir Paneli (sol) + Açık Pozisyonlar ve İşlem Geçmişi (sağ) -->
-                <Grid ColumnDefinitions="320,*" ColumnSpacing="16">
+                <!-- Bölüm 2: Emir Paneli (sol) + Kayıtlı Kartlar / Açık Pozisyonlar / Son İşlemler (sağ) -->
+                <Grid ColumnDefinitions="350,*" ColumnSpacing="16">
 
                     <!-- Sol: Alım / Satım Emir Paneli -->
                     <Border Classes="inset" Padding="18,16" VerticalAlignment="Top">
@@ -83,11 +81,11 @@
                                 </Grid>
                             </Border>
 
-                            <!-- Hisse seçimi -->
+                            <!-- Hisse / Varlık seçimi -->
                             <StackPanel Spacing="5">
-                                <TextBlock Text="Hisse" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
-                                <ComboBox Classes="auth-select" ItemsSource="{Binding TradableSymbols}"
-                                          SelectedItem="{Binding SelectedSymbol}" HorizontalAlignment="Stretch" />
+                                <TextBlock Text="Hisse / Varlık" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
+                                <ComboBox Classes="auth-select" ItemsSource="{Binding TradableAssets}"
+                                          SelectedItem="{Binding SelectedTradableAsset}" HorizontalAlignment="Stretch" />
                                 <Grid ColumnDefinitions="*,Auto" Margin="2,2,2,0">
                                     <TextBlock Text="{Binding SelectedStockName}" Classes="muted" FontSize="11"
                                                TextTrimming="CharacterEllipsis" />
@@ -105,7 +103,7 @@
                                     <Button Classes="chip" Content="+10" Command="{Binding AddQuantityCommand}" CommandParameter="10" />
                                     <Button Classes="chip" Content="+50" Command="{Binding AddQuantityCommand}" CommandParameter="50" />
                                     <Button Classes="chip" Content="+100" Command="{Binding AddQuantityCommand}" CommandParameter="100" />
-                                    <Button Classes="chip" Content="Tümü" Command="{Binding UseMaxQuantityCommand}" />
+                                    <Button Classes="chip" Content="Tümü" Command="{Binding UseMaxQuantityCommand}" IsVisible="{Binding IsSellMode}" />
                                 </WrapPanel>
                             </StackPanel>
 
@@ -117,6 +115,47 @@
                                     <Button Grid.Column="1" Classes="secondary" Content="Son Fiyat"
                                             Command="{Binding UseLatestPriceCommand}" FontSize="12" Padding="10,6" />
                                 </Grid>
+                            </StackPanel>
+
+                            <!-- Ödeme Kartı (yalnızca Alım modunda) -->
+                            <StackPanel Spacing="8" IsVisible="{Binding IsBuyMode}">
+                                <TextBlock Text="Ödeme Kartı" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
+
+                                <Border Background="#1A1B20" BorderBrush="{StaticResource CardBorderBrush}"
+                                        BorderThickness="1" CornerRadius="9" Padding="4"
+                                        IsVisible="{Binding HasSavedCards}">
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="4">
+                                        <Button Classes="auth-tab" Classes.active="{Binding UseSavedCardForOrder}"
+                                                Content="Kayıtlı Kart" Command="{Binding SelectUseSavedCardForOrderCommand}" />
+                                        <Button Grid.Column="1" Classes="auth-tab" Classes.active="{Binding UseNewCardForOrder}"
+                                                Content="Yeni Kart" Command="{Binding SelectUseNewCardForOrderCommand}" />
+                                    </Grid>
+                                </Border>
+
+                                <ComboBox Classes="auth-select" ItemsSource="{Binding SavedCards}"
+                                          SelectedItem="{Binding SelectedOrderCard}"
+                                          IsVisible="{Binding HasSavedCards}"
+                                          HorizontalAlignment="Stretch">
+                                    <ComboBox.IsEnabled>
+                                        <Binding Path="UseSavedCardForOrder" />
+                                    </ComboBox.IsEnabled>
+                                </ComboBox>
+
+                                <StackPanel Spacing="6" IsVisible="{Binding ShowOrderNewCardFields}">
+                                    <TextBox Classes="auth-input" Text="{Binding OrderCardHolderName}"
+                                             PlaceholderText="Kart Üzerindeki Ad Soyad" />
+                                    <TextBox Classes="auth-input" Text="{Binding OrderCardNumber}"
+                                             PlaceholderText="Kart Numarası (16 hane)" MaxLength="23" />
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                        <TextBox Classes="auth-input" Text="{Binding OrderCardExpiry}"
+                                                 PlaceholderText="SKT (AA/YY)" MaxLength="7" />
+                                        <TextBox Grid.Column="1" Classes="auth-input" Text="{Binding OrderCardCvv}"
+                                                 PlaceholderText="CVV" PasswordChar="•" MaxLength="4" />
+                                    </Grid>
+                                    <TextBox Classes="auth-input" Text="{Binding OrderCardNickname}"
+                                             PlaceholderText="Kart Takma Adı (isteğe bağlı)" />
+                                    <CheckBox IsChecked="{Binding SaveOrderCard}" Content="Bu kartı sisteme kaydet" FontSize="12" />
+                                </StackPanel>
                             </StackPanel>
 
                             <!-- Emir özeti -->
@@ -148,8 +187,81 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Sağ: Açık Pozisyonlar ve Son İşlemler -->
+                    <!-- Sağ: Kayıtlı Kartlarım, Açık Pozisyonlar ve Son İşlemler -->
                     <StackPanel Grid.Column="1" Spacing="16">
+
+                        <!-- Kayıtlı Kartlarım & Yeni Kart Ekle -->
+                        <Border Classes="inset" Padding="18,16">
+                            <StackPanel Spacing="12">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="{Binding SavedCardsHeaderText}" FontSize="15" FontWeight="SemiBold" />
+                                    <TextBlock Text="Kartlarınızı sisteme kaydedin ve sol panelden tek seçimle hisse alımı yapın."
+                                               Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                                </StackPanel>
+
+                                <TextBlock IsVisible="{Binding HasNoSavedCards}" Classes="muted" FontSize="12"
+                                           Text="Henüz sisteme kayıtlı bir kartınız yok. Aşağıdan kartınızı ekleyebilirsiniz." />
+
+                                <ItemsControl ItemsSource="{Binding SavedCards}" IsVisible="{Binding HasSavedCards}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:SavedCardItemViewModel">
+                                            <Border Background="#1A1B20" BorderBrush="{StaticResource CardBorderBrush}"
+                                                    BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,6">
+                                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
+                                                    <Border Background="#2234D399" BorderBrush="#4434D399" BorderThickness="1"
+                                                            CornerRadius="6" Padding="8,3" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Brand}" FontSize="11" FontWeight="SemiBold"
+                                                                   Foreground="{StaticResource MintBrush}" />
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Nickname}" FontSize="13" FontWeight="SemiBold" />
+                                                        <TextBlock Text="{Binding CardHolderName}" Classes="muted" FontSize="11" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding MaskedNumber}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                                        <TextBlock Text="{Binding ExpiryText, StringFormat='SKT {0}'}" Classes="muted" FontSize="11" HorizontalAlignment="Right" />
+                                                    </StackPanel>
+                                                    <Button Grid.Column="3" Classes="danger-outline" Content="Sil" Padding="10,4" FontSize="11"
+                                                            VerticalAlignment="Center"
+                                                            Command="{Binding $parent[UserControl].((vm:PortfolioViewModel)DataContext).DeleteSavedCardCommand}"
+                                                            CommandParameter="{Binding}" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <Border Background="#1A1B20" BorderBrush="{StaticResource CardBorderBrush}"
+                                        BorderThickness="1" CornerRadius="8" Padding="12,10">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="Yeni Kart Kaydet" FontSize="13" FontWeight="SemiBold" />
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                            <TextBox Classes="auth-input" Text="{Binding CardHolderName}"
+                                                     PlaceholderText="Kart Üzerindeki Ad Soyad" />
+                                            <TextBox Grid.Column="1" Classes="auth-input" Text="{Binding CardNumber}"
+                                                     PlaceholderText="Kart Numarası (16 hane)" MaxLength="23" />
+                                        </Grid>
+                                        <Grid ColumnDefinitions="1*,1*,1.4*,Auto" ColumnSpacing="8">
+                                            <TextBox Classes="auth-input" Text="{Binding CardExpiry}"
+                                                     PlaceholderText="SKT (AA/YY)" MaxLength="7" />
+                                            <TextBox Grid.Column="1" Classes="auth-input" Text="{Binding CardCvv}"
+                                                     PlaceholderText="CVV" PasswordChar="•" MaxLength="4" />
+                                            <TextBox Grid.Column="2" Classes="auth-input" Text="{Binding CardNickname}"
+                                                     PlaceholderText="Kart Takma Adı (ör. Banka Kartım)" />
+                                            <Button Grid.Column="3" Classes="secondary" Content="Kartı Kaydet"
+                                                    Command="{Binding SaveNewCardCommand}" Padding="14,6" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <TextBlock Text="Simülasyon kart bilgileridir; yalnızca maskelenmiş son 4 hane yerelde saklanır, CVV kaydedilmez."
+                                           Classes="muted" FontSize="11" TextWrapping="Wrap" />
+
+                                <Border Classes="auth-feedback" Classes.error="{Binding IsCardError}" IsVisible="{Binding HasCardFeedback}">
+                                    <TextBlock Text="{Binding CardFeedbackMessage}" />
+                                </Border>
+                            </StackPanel>
+                        </Border>
 
                         <!-- Açık Pozisyonlar -->
                         <Border Classes="inset" Padding="18,16">
@@ -157,11 +269,11 @@
                                 <TextBlock Text="Açık Pozisyonlar" FontSize="15" FontWeight="SemiBold" />
 
                                 <TextBlock IsVisible="{Binding !HasPositions}" Classes="muted" FontSize="12" TextWrapping="Wrap"
-                                           Text="Henüz hisse pozisyonunuz yok. Sol taraftaki panelden ilk alım işleminizi yapabilirsiniz." />
+                                           Text="Henüz hisse pozisyonunuz yok. Sol taraftaki panelden kart bilgilerinizi girerek ilk alımınızı yapabilirsiniz." />
 
                                 <StackPanel Spacing="8" IsVisible="{Binding HasPositions}">
                                     <Grid ColumnDefinitions="0.9*,0.7*,1*,1*,1.1*,1.5*,Auto" ColumnSpacing="6">
-                                        <TextBlock Text="Hisse" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+                                        <TextBlock Text="Varlık" Classes="muted" FontSize="11" FontWeight="SemiBold" />
                                         <TextBlock Grid.Column="1" Text="Adet" Classes="muted" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
                                         <TextBlock Grid.Column="2" Text="Ort." Classes="muted" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
                                         <TextBlock Grid.Column="3" Text="Güncel" Classes="muted" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
@@ -177,7 +289,7 @@
                                                     <Grid ColumnDefinitions="0.9*,0.7*,1*,1*,1.1*,1.5*,Auto" ColumnSpacing="6">
                                                         <StackPanel VerticalAlignment="Center">
                                                             <TextBlock Text="{Binding Symbol}" FontWeight="Bold" FontSize="12" />
-                                                            <TextBlock Text="{Binding Name}" Classes="muted" FontSize="10" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding SubtitleText}" Classes="muted" FontSize="10" TextTrimming="CharacterEllipsis" />
                                                         </StackPanel>
                                                         <TextBlock Grid.Column="1" Text="{Binding QuantityText}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                                         <TextBlock Grid.Column="2" Text="{Binding AverageCostText}" Classes="muted" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />
@@ -208,34 +320,36 @@
                                 </Grid>
 
                                 <TextBlock IsVisible="{Binding !HasTransactions}" Classes="muted" FontSize="12"
-                                           Text="Henüz gerçekleşmiş alım, satım veya nakit işlemi bulunmuyor." />
+                                           Text="Henüz gerçekleşmiş alım veya satım işlemi bulunmuyor." />
 
                                 <StackPanel Spacing="8" IsVisible="{Binding HasTransactions}">
-                                    <Grid ColumnDefinitions="1*,0.8*,0.7*,0.7*,0.9*,1.1*,1.1*" ColumnSpacing="6">
+                                    <Grid ColumnDefinitions="0.9*,0.8*,0.6*,1.1*,0.6*,0.8*,1*,1*" ColumnSpacing="6">
                                         <TextBlock Text="Tarih" Classes="muted" FontSize="11" FontWeight="SemiBold" />
                                         <TextBlock Grid.Column="1" Text="İşlem" Classes="muted" FontSize="11" FontWeight="SemiBold" />
-                                        <TextBlock Grid.Column="2" Text="Hisse" Classes="muted" FontSize="11" FontWeight="SemiBold" />
-                                        <TextBlock Grid.Column="3" Text="Adet" Classes="muted" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
-                                        <TextBlock Grid.Column="4" Text="Fiyat" Classes="muted" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
-                                        <TextBlock Grid.Column="5" Text="Tutar" Classes="muted" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
-                                        <TextBlock Grid.Column="6" Text="Kâr / Zarar" Classes="muted" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                        <TextBlock Grid.Column="2" Text="Varlık" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+                                        <TextBlock Grid.Column="3" Text="Ödeme" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+                                        <TextBlock Grid.Column="4" Text="Adet" Classes="muted" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                        <TextBlock Grid.Column="5" Text="Fiyat" Classes="muted" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                        <TextBlock Grid.Column="6" Text="Tutar" Classes="muted" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                        <TextBlock Grid.Column="7" Text="Kâr / Zarar" Classes="muted" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
                                     </Grid>
 
                                     <ItemsControl ItemsSource="{Binding Transactions}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:PortfolioTransactionItemViewModel">
                                                 <Border BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,7">
-                                                    <Grid ColumnDefinitions="1*,0.8*,0.7*,0.7*,0.9*,1.1*,1.1*" ColumnSpacing="6">
+                                                    <Grid ColumnDefinitions="0.9*,0.8*,0.6*,1.1*,0.6*,0.8*,1*,1*" ColumnSpacing="6">
                                                         <TextBlock Text="{Binding TimestampText}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
                                                         <Border Grid.Column="1" Classes="badge" HorizontalAlignment="Left" VerticalAlignment="Center"
                                                                 Padding="7,2" Classes.pozitif="{Binding IsBuy}" Classes.negatif="{Binding IsSell}">
                                                             <TextBlock Text="{Binding TypeText}" FontSize="10" />
                                                         </Border>
                                                         <TextBlock Grid.Column="2" Text="{Binding SymbolText}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                                        <TextBlock Grid.Column="3" Text="{Binding QuantityText}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                                        <TextBlock Grid.Column="4" Text="{Binding UnitPriceText}" Classes="muted" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                                        <TextBlock Grid.Column="5" Text="{Binding TotalAmountText}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                                        <TextBlock Grid.Column="6" Text="{Binding RealizedPnlText}" FontSize="11" FontWeight="SemiBold"
+                                                        <TextBlock Grid.Column="3" Text="{Binding PaymentMethodText}" Classes="muted" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Grid.Column="4" Text="{Binding QuantityText}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="5" Text="{Binding UnitPriceText}" Classes="muted" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="6" Text="{Binding TotalAmountText}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="7" Text="{Binding RealizedPnlText}" FontSize="11" FontWeight="SemiBold"
                                                                    HorizontalAlignment="Right" VerticalAlignment="Center"
                                                                    Classes.up="{Binding IsPnlUp}" Classes.down="{Binding IsPnlDown}" />
                                                     </Grid>

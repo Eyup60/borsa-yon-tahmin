@@ -1,5 +1,6 @@
 using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Options;
+using BorsaTahmin.Core.Wealth;
 using BorsaTahmin.Data.Persistence;
 using BorsaTahmin.Data.Providers;
 using BorsaTahmin.Data.Services;
@@ -39,11 +40,21 @@ public static class DataServiceCollectionExtensions
             .AddHttpMessageHandler<HttpRetryHandler>();
         services.AddHttpClient<KapNewsProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
             .AddHttpMessageHandler<HttpRetryHandler>();
+        services.AddHttpClient<TcmbFxProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .AddHttpMessageHandler<HttpRetryHandler>();
+        services.AddHttpClient<CryptoPriceProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .AddHttpMessageHandler<HttpRetryHandler>();
+        services.AddHttpClient<GlobalAssetPriceProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .AddHttpMessageHandler<HttpRetryHandler>();
 
         services.AddSingleton<IPriceProvider>(sp => sp.GetRequiredService<YahooPriceProvider>());
         services.AddSingleton<INewsProvider>(sp => sp.GetRequiredService<RssNewsProvider>());
         services.AddSingleton<INewsProvider>(sp => sp.GetRequiredService<GdeltNewsProvider>());
         services.AddSingleton<INewsProvider>(sp => sp.GetRequiredService<KapNewsProvider>());
+
+        services.AddSingleton<IWealthRepository, SqliteWealthRepository>();
+        services.AddSingleton<ISecureApiConnectionStore, SecureApiConnectionStore>();
+        services.AddSingleton<IMultiAssetQuoteService, MultiAssetMarketDataService>();
 
         services.AddSingleton<NewsArchiveImporter>();
         services.AddSingleton<INewsArchiveImporter>(sp => sp.GetRequiredService<NewsArchiveImporter>());

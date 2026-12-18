@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using BorsaTahmin.Core.Entities;
 using BorsaTahmin.Core.Exceptions;
@@ -13,7 +14,7 @@ namespace BorsaTahmin.Data.Providers;
 /// </summary>
 public sealed class KapNewsProvider : NewsProviderBase
 {
-    public const string DefaultDisclosuresUrl = "https://www.kap.org.tr/tr/api/disclosures";
+    public const string DefaultDisclosuresUrl = "https://www.kap.org.tr/tr/api/disclosure/members/byCriteria";
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
     private static readonly string[] DateFormats =
     [
@@ -56,7 +57,20 @@ public sealed class KapNewsProvider : NewsProviderBase
     {
         try
         {
-            using var request = CreateGetRequest(_endpointUrl, "application/json");
+            var today = NowTurkey().Date;
+            var payload = JsonSerializer.Serialize(new
+            {
+                fromDate = today.AddDays(-3).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                toDate = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                mkkMemberOidList = Array.Empty<string>(),
+                subjectList = Array.Empty<string>()
+            });
+
+            using var request = new HttpRequestMessage(HttpMethod.Post, _endpointUrl);
+            request.Headers.UserAgent.ParseAdd("Mozilla/5.0 (compatible; BorsaTahmin/1.0)");
+            request.Headers.Accept.ParseAdd("application/json");
+            request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+
             using var response = await HttpClient.SendAsync(request, ct);
             if (!response.IsSuccessStatusCode)
             {
@@ -81,7 +95,7 @@ public sealed class KapNewsProvider : NewsProviderBase
                 var node = ResolveBasicNode(entry);
                 var title = CleanHeadline(GetString(node, "title") ?? GetString(node, "subject"));
                 var summary = CleanHeadline(GetString(node, "summary"));
-                var companyTitle = CleanHeadline(GetString(node, "companyTitle"));
+                var companyTitle = CleanHeadline(GetString(node, "companyTitle") ?? GetString(node, "kapTitle"));
                 var stockCodes = GetString(node, "stockCodes") ?? GetString(node, "relatedStocks");
 
                 if (string.IsNullOrWhiteSpace(title) && string.IsNullOrWhiteSpace(summary))

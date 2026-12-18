@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
+using System.Xml.Linq;
 using BorsaTahmin.Core.Entities;
 using BorsaTahmin.Core.Exceptions;
 using BorsaTahmin.Core.Options;
@@ -11,21 +12,25 @@ namespace BorsaTahmin.Data.Providers;
 
 /// <summary>
 /// GDELT DOC 2.0 API üzerinden Türkçe finans/BIST haber başlıklarını çeker (VR-03, VR-11).
-/// GDELT'in istek hız sınırına (5 saniyede 1 istek) uymak için ardışık çağrıları sıraya koyar.
+/// GDELT erişilemez olduğunda otomatik olarak Google Haberler Türkçe RSS akışına geçer.
 /// </summary>
 public sealed class GdeltNewsProvider : NewsProviderBase
 {
     private static readonly TimeSpan DefaultMinRequestInterval = TimeSpan.FromSeconds(5.5);
+    private static readonly TimeSpan PrimaryAttemptTimeout = TimeSpan.FromSeconds(4);
+    private static readonly TimeSpan GdeltCooldownDuration = TimeSpan.FromMinutes(5);
 
     private readonly SemaphoreSlim _rateLimitGate = new(1, 1);
     private readonly TimeSpan _minRequestInterval;
+    private readonly bool _enableRssFallback;
     private DateTimeOffset _lastRequestUtc = DateTimeOffset.MinValue;
+    private DateTimeOffset _gdeltCooldownUntilUtc = DateTimeOffset.MinValue;
 
     public GdeltNewsProvider(
         HttpClient httpClient,
         IOptions<AppOptions> options,
         ILogger<GdeltNewsProvider> logger)
-        : this(httpClient, options, logger, DefaultMinRequestInterval)
+        : this(httpClient, options, logger, DefaultMinRequestInterval, enableRssFallback: true)
     {
     }
 
@@ -33,10 +38,12 @@ public sealed class GdeltNewsProvider : NewsProviderBase
         HttpClient httpClient,
         IOptions<AppOptions> options,
         ILogger<GdeltNewsProvider> logger,
-        TimeSpan minRequestInterval)
+        TimeSpan minRequestInterval,
+        bool enableRssFallback = true)
         : base(httpClient, options, logger)
     {
         _minRequestInterval = minRequestInterval;
+        _enableRssFallback = enableRssFallback;
     }
 
     public override string SourceName => "GDELT";
@@ -46,6 +53,28 @@ public sealed class GdeltNewsProvider : NewsProviderBase
         var stockOption = Options.Stocks.FirstOrDefault(s =>
             string.Equals(s.Symbol, symbol, StringComparison.OrdinalIgnoreCase));
 
+        if (!_enableRssFallback || DateTimeOffset.UtcNow >= _gdeltCooldownUntilUtc)
+        {
+            var gdeltResult = await TryFetchFromGdeltAsync(symbol, stockOption, ct);
+            if (gdeltResult is not null)
+            {
+                return gdeltResult;
+            }
+        }
+
+        if (_enableRssFallback)
+        {
+            return await FetchGoogleNewsFallbackAsync(symbol, stockOption, ct);
+        }
+
+        throw new DataSourceException(SourceName, "GDELT haber akışına ulaşılamadı.");
+    }
+
+    private async Task<IReadOnlyList<NewsItem>?> TryFetchFromGdeltAsync(
+        string symbol,
+        StockOption? stockOption,
+        CancellationToken ct)
+    {
         var query = BuildQuery(symbol, stockOption);
         var url = $"https://api.gdeltproject.org/api/v2/doc/doc?query={Uri.EscapeDataString(query)}&mode=ArtList&maxrecords=40&format=json&sort=DateDesc";
 
@@ -53,19 +82,36 @@ public sealed class GdeltNewsProvider : NewsProviderBase
         {
             await WaitForRateLimitAsync(ct);
 
+            using var gdeltCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            gdeltCts.CancelAfter(PrimaryAttemptTimeout);
+
             using var request = CreateGetRequest(url, "application/json");
-            using var response = await HttpClient.SendAsync(request, ct);
+            using var response = await HttpClient.SendAsync(request, gdeltCts.Token);
             if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
+                if (_enableRssFallback)
+                {
+                    _gdeltCooldownUntilUtc = DateTimeOffset.UtcNow.Add(GdeltCooldownDuration);
+                    Logger.LogWarning("GDELT oran sınırına (429) takıldı; Google Haberler TR yedeğine geçiliyor: {Symbol}", symbol);
+                    return null;
+                }
+
                 throw new DataSourceException(SourceName, "GDELT oran sınırına takıldı (HTTP 429); birkaç saniye sonra yeniden deneyin.");
             }
 
             if (!response.IsSuccessStatusCode)
             {
+                if (_enableRssFallback)
+                {
+                    _gdeltCooldownUntilUtc = DateTimeOffset.UtcNow.Add(GdeltCooldownDuration);
+                    Logger.LogWarning("GDELT API HTTP {Status} döndürdü; Google Haberler TR yedeğine geçiliyor: {Symbol}", (int)response.StatusCode, symbol);
+                    return null;
+                }
+
                 throw new DataSourceException(SourceName, $"GDELT API HTTP {(int)response.StatusCode} döndürdü.");
             }
 
-            var rawJson = await response.Content.ReadAsStringAsync(ct);
+            var rawJson = await response.Content.ReadAsStringAsync(gdeltCts.Token);
             if (string.IsNullOrWhiteSpace(rawJson) || !rawJson.TrimStart().StartsWith('{'))
             {
                 return [];
@@ -108,10 +154,88 @@ public sealed class GdeltNewsProvider : NewsProviderBase
         {
             throw;
         }
+        catch (Exception ex) when (_enableRssFallback)
+        {
+            _gdeltCooldownUntilUtc = DateTimeOffset.UtcNow.Add(GdeltCooldownDuration);
+            Logger.LogInformation(ex, "GDELT erişilemedi ({Symbol}); Google Haberler TR RSS yedeği kullanılıyor", symbol);
+            return null;
+        }
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "GDELT haber çekme hatası: {Symbol}", symbol);
             throw new DataSourceException(SourceName, "GDELT haber akışına ulaşılamadı.", ex);
+        }
+    }
+
+    private async Task<IReadOnlyList<NewsItem>> FetchGoogleNewsFallbackAsync(
+        string symbol,
+        StockOption? stockOption,
+        CancellationToken ct)
+    {
+        var rssQuery = BuildGoogleNewsQuery(symbol, stockOption);
+        var rssUrl = $"https://news.google.com/rss/search?q={Uri.EscapeDataString(rssQuery)}&hl=tr&gl=TR&ceid=TR:tr";
+
+        try
+        {
+            using var request = CreateGetRequest(rssUrl, "application/rss+xml, application/xml, text/xml");
+            using var response = await HttpClient.SendAsync(request, ct);
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new DataSourceException(SourceName, $"GDELT ve yedek haber akışı HTTP {(int)response.StatusCode} döndürdü.");
+            }
+
+            var xml = await response.Content.ReadAsStringAsync(ct);
+            if (string.IsNullOrWhiteSpace(xml))
+            {
+                return [];
+            }
+
+            var doc = XDocument.Parse(xml, LoadOptions.None);
+            var list = new List<NewsItem>();
+
+            foreach (var item in doc.Descendants("item").Take(25))
+            {
+                var rawTitle = CleanHeadline((string?)item.Element("title"));
+                var title = StripTrailingSource(rawTitle);
+                var link = ((string?)item.Element("link"))?.Trim();
+                if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(link))
+                {
+                    continue;
+                }
+
+                var pubDateText = (string?)item.Element("pubDate");
+                var publishedTr = DateTimeOffset.TryParse(pubDateText, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out var dto)
+                    ? ToTurkeyTime(dto)
+                    : NowTurkey();
+
+                var matched = Matcher.MatchSymbol(title)
+                              ?? (string.IsNullOrWhiteSpace(symbol) || symbol.Contains(',') || stockOption?.IsIndex == true
+                                  ? null
+                                  : symbol.ToUpperInvariant());
+
+                var sourceName = CleanHeadline((string?)item.Element("source"));
+                if (string.IsNullOrWhiteSpace(sourceName))
+                {
+                    sourceName = "Google Haberler";
+                }
+
+                list.Add(CreateNewsItem(title, publishedTr, link, source: sourceName, symbol: matched));
+            }
+
+            return list.DistinctBy(x => x.Url).ToList();
+        }
+        catch (DataSourceException)
+        {
+            throw;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "GDELT ve Google Haberler yedek akışı başarısız: {Symbol}", symbol);
+            throw new DataSourceException(SourceName, "GDELT ve yedek haber akışına ulaşılamadı.", ex);
         }
     }
 
@@ -162,6 +286,32 @@ public sealed class GdeltNewsProvider : NewsProviderBase
         }
 
         return $"({string.Join(" OR ", terms)}) sourcelang:turkish";
+    }
+
+    private static string BuildGoogleNewsQuery(string symbol, StockOption? stock)
+    {
+        if (string.IsNullOrWhiteSpace(symbol) || stock is { IsIndex: true })
+        {
+            return "\"Borsa İstanbul\" OR BIST100 OR XU100";
+        }
+
+        if (symbol.Contains(','))
+        {
+            var batchTerms = symbol.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(s => s.ToUpperInvariant())
+                .Distinct();
+            return $"({string.Join(" OR ", batchTerms)}) Borsa";
+        }
+
+        return !string.IsNullOrWhiteSpace(stock?.Name)
+            ? $"({symbol.ToUpperInvariant()} OR \"{stock.Name}\") Borsa"
+            : $"{symbol.ToUpperInvariant()} Borsa";
+    }
+
+    private static string StripTrailingSource(string headline)
+    {
+        var idx = headline.LastIndexOf(" - ", StringComparison.Ordinal);
+        return idx >= 12 ? headline[..idx].Trim() : headline;
     }
 
     private static DateTime ParseGdeltDate(string? seenDate)

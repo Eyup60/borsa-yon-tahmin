@@ -190,7 +190,9 @@ public sealed partial class DataSourcesViewModel : ViewModelBase
             }
             else
             {
-                StatusMessage = "Güncelleme sırasında bağlantı hatası oluştu; kayıtlı verilerle devam ediliyor.";
+                StatusMessage = _errors.IsOffline
+                    ? "Güncelleme sırasında bağlantı hatası oluştu; kayıtlı verilerle devam ediliyor."
+                    : "Güncelleme sırasında hata oluştu; kayıtlı verilerle devam ediliyor.";
             }
         }
         finally
@@ -335,4 +337,6 @@ public sealed class DataSourceStatusItemViewModel(DataSourceStatus status)
             : "Bekliyor";
 
     public bool HasError => !string.IsNullOrWhiteSpace(status.LastError);
+
+    public bool IsReady => !HasError && status.LastSuccessAt is not null;
 }
