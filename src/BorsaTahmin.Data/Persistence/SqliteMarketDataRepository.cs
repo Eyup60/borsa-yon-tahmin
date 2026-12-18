@@ -15,6 +15,8 @@ public sealed class SqliteMarketDataRepository(
     IOptions<AppOptions> options) : IMarketDataRepository
 {
     private const string InitialMigrationId = "20261218075500_InitialCreate";
+    private const string MoreBistStocksMigrationId = "20261218083000_AddMoreBistStocks";
+    private const string MultiAssetWealthMigrationId = "20261218100000_AddMultiAssetWealth";
     private const string EfProductVersion = "10.0.14";
 
     public async Task EnsureInitializedAsync(CancellationToken ct = default)
@@ -95,31 +97,51 @@ public sealed class SqliteMarketDataRepository(
                 """;
             await createCmd.ExecuteNonQueryAsync(ct);
 
-            await using var checkCmd = conn.CreateCommand();
-            checkCmd.CommandText = """SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = $id LIMIT 1;""";
-            var checkParam = checkCmd.CreateParameter();
-            checkParam.ParameterName = "$id";
-            checkParam.Value = InitialMigrationId;
-            checkCmd.Parameters.Add(checkParam);
-            if (await checkCmd.ExecuteScalarAsync(ct) is not null)
+            static async Task EnsureMigrationRecordedAsync(System.Data.Common.DbConnection connection, string migrationId, CancellationToken token)
             {
-                return;
+                await using var checkCmd = connection.CreateCommand();
+                checkCmd.CommandText = """SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = $id LIMIT 1;""";
+                var checkParam = checkCmd.CreateParameter();
+                checkParam.ParameterName = "$id";
+                checkParam.Value = migrationId;
+                checkCmd.Parameters.Add(checkParam);
+                if (await checkCmd.ExecuteScalarAsync(token) is not null)
+                {
+                    return;
+                }
+
+                await using var insertCmd = connection.CreateCommand();
+                insertCmd.CommandText = """
+                    INSERT OR IGNORE INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+                    VALUES ($id, $version);
+                    """;
+                var idParam = insertCmd.CreateParameter();
+                idParam.ParameterName = "$id";
+                idParam.Value = migrationId;
+                insertCmd.Parameters.Add(idParam);
+                var verParam = insertCmd.CreateParameter();
+                verParam.ParameterName = "$version";
+                verParam.Value = EfProductVersion;
+                insertCmd.Parameters.Add(verParam);
+                await insertCmd.ExecuteNonQueryAsync(token);
             }
 
-            await using var insertCmd = conn.CreateCommand();
-            insertCmd.CommandText = """
-                INSERT OR IGNORE INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-                VALUES ($id, $version);
-                """;
-            var idParam = insertCmd.CreateParameter();
-            idParam.ParameterName = "$id";
-            idParam.Value = InitialMigrationId;
-            insertCmd.Parameters.Add(idParam);
-            var verParam = insertCmd.CreateParameter();
-            verParam.ParameterName = "$version";
-            verParam.Value = EfProductVersion;
-            insertCmd.Parameters.Add(verParam);
-            await insertCmd.ExecuteNonQueryAsync(ct);
+            await EnsureMigrationRecordedAsync(conn, InitialMigrationId, ct);
+
+            if (await TableExistsAsync(conn, "Stocks", ct))
+            {
+                await using var tuprsCmd = conn.CreateCommand();
+                tuprsCmd.CommandText = "SELECT 1 FROM \"Stocks\" WHERE \"Symbol\" = 'TUPRS' LIMIT 1;";
+                if (await tuprsCmd.ExecuteScalarAsync(ct) is not null)
+                {
+                    await EnsureMigrationRecordedAsync(conn, MoreBistStocksMigrationId, ct);
+                }
+            }
+
+            if (await TableExistsAsync(conn, "WealthPortfolios", ct))
+            {
+                await EnsureMigrationRecordedAsync(conn, MultiAssetWealthMigrationId, ct);
+            }
         }
         finally
         {

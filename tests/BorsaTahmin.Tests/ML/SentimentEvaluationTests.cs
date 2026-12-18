@@ -54,7 +54,7 @@ public sealed class SentimentEvaluationTests
 
         try
         {
-            var metrics = service.EgitVeKaydet(rows);
+            var metrics = service.EgitVeKaydet(rows, ["ornek-dosya.csv"]);
             var evaluation = service.SonDegerlendirme;
 
             Assert.NotNull(evaluation);
@@ -63,6 +63,8 @@ public sealed class SentimentEvaluationTests
             Assert.Equal(evaluation.TestSayisi, evaluation.KarisiklikMatrisi.Sum(r => r.Sum()));
             Assert.Equal(evaluation.TestSayisi, evaluation.SinifSonuclari.Sum(s => s.Destek));
             Assert.Equal(75, evaluation.EgitimSayisi + evaluation.TestSayisi);
+            Assert.Equal(75, evaluation.ToplamBaslikSayisi);
+            Assert.Equal(["ornek-dosya.csv"], evaluation.KaynakDosyalar);
             Assert.Equal(evaluation.MakroF1, metrics.F1, 6);
             Assert.Equal(evaluation.MakroAuc, metrics.Auc, 6);
             Assert.InRange(metrics.Auc, 0.0, 1.0);
@@ -71,7 +73,40 @@ public sealed class SentimentEvaluationTests
             var fromFile = JsonSerializer.Deserialize<DuyguDegerlendirmesi>(json);
             Assert.NotNull(fromFile);
             Assert.Equal(evaluation.TestSayisi, fromFile.TestSayisi);
+            Assert.Equal(["ornek-dosya.csv"], fromFile.KaynakDosyalar);
+            Assert.Equal(75, fromFile.ToplamBaslikSayisi);
             Assert.Equal(3, fromFile.KarisiklikMatrisi.Count);
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void EtiketDosyalariniSec_SentetikVeOrtakDosyalariniVarsayilanOlarakAtlar()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "borsa-etiket-sec-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "eyup.csv"), "Baslik,Etiket\n");
+            File.WriteAllText(Path.Combine(folder, "kadir.csv"), "Baslik,Etiket\n");
+            File.WriteAllText(Path.Combine(folder, "sentetik-ornekler.csv"), "Baslik,Etiket\n");
+            File.WriteAllText(Path.Combine(folder, "ortak-50.csv"), "Baslik,Etiket\n");
+
+            var varsayilan = SentimentService.EtiketDosyalariniSec(folder, sentetikDahil: false)
+                .Select(Path.GetFileName)
+                .ToList();
+            Assert.Equal(["eyup.csv", "kadir.csv"], varsayilan);
+
+            var sentetikli = SentimentService.EtiketDosyalariniSec(folder, sentetikDahil: true)
+                .Select(Path.GetFileName)
+                .ToList();
+            Assert.Equal(["eyup.csv", "kadir.csv", "sentetik-ornekler.csv"], sentetikli);
         }
         finally
         {

@@ -598,6 +598,88 @@ public sealed class WealthViewTests : IDisposable
         window.Close();
     }
 
+    [AvaloniaFact]
+    public async Task CevrimdisiVeApiAnahtarsiz_BosDurumCokmedenGosterilir_VeFeaturesWealthKapatilabilir()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var conn = new SqliteConnection("Data Source=:memory:");
+        await conn.OpenAsync(ct);
+
+        var dbOptions = new DbContextOptionsBuilder<BorsaDbContext>().UseSqlite(conn).Options;
+        await using (var db = new BorsaDbContext(dbOptions))
+        {
+            await db.Database.MigrateAsync(ct);
+        }
+
+        // 1. İnternet yok + hiç API anahtarı yok -> çökmeden boş durum ve sıfır bağlantı göstermeli
+        var optEnabled = TestServices.CreateOptions();
+        optEnabled.UserDataDirectory = _tempDir;
+        var wrappedEnabled = Options.Create(optEnabled);
+        var repo = TestServices.CreateRepository();
+        var messenger = new WeakReferenceMessenger();
+        var settings = TestServices.CreateSettings();
+        var authService = new LocalAuthService(wrappedEnabled, NullLogger<LocalAuthService>.Instance);
+        await authService.RegisterAsync("demo@borsa.local", "Sifre123!", ct);
+        var auth = new AuthViewModel(authService, settings, NullLogger<AuthViewModel>.Instance)
+        {
+            CurrentUserEmail = "demo@borsa.local",
+            IsAuthenticated = true,
+        };
+        var portfolioService = new LocalPortfolioService(wrappedEnabled, NullLogger<LocalPortfolioService>.Instance);
+        var wealthRepo = new SqliteWealthRepository(new SimpleFactory(dbOptions), wrappedEnabled);
+        var apiStore = new SecureApiConnectionStore(new SimpleFactory(dbOptions), wrappedEnabled);
+        var quoteService = Substitute.For<IMultiAssetQuoteService>();
+        quoteService.SyncQuotesAndFxAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<MultiAssetSyncReport>(new HttpRequestException("Çevrimdışı")));
+
+        var wealthVm = new WealthViewModel(messenger, auth, portfolioService, wealthRepo, quoteService, apiStore, NullLogger<WealthViewModel>.Instance);
+        await wealthVm.RefreshAsync(ct);
+        Assert.Empty(wealthVm.Holdings);
+        Assert.Empty(wealthVm.ApiConnections);
+        Assert.Empty(wealthVm.LiveTickers);
+
+        await wealthVm.SyncLiveQuotesCommand.ExecuteAsync(null);
+        Assert.True(wealthVm.IsError);
+        Assert.False(string.IsNullOrWhiteSpace(wealthVm.FeedbackMessage));
+
+        var wealthWindow = new Avalonia.Controls.Window
+        {
+            Width = 1280,
+            Height = 820,
+            Content = new WealthView { DataContext = wealthVm },
+        };
+        wealthWindow.Show();
+        for (var tabIndex = 0; tabIndex <= 3; tabIndex++)
+        {
+            wealthVm.ActiveTabIndex = tabIndex;
+            Dispatcher.UIThread.RunJobs();
+        }
+        wealthWindow.Close();
+
+        // 2. Features:Wealth = false iken Varlıklarım menüsü gizlenmeli ve sayfa açılmamalı
+        var optDisabled = TestServices.CreateOptions();
+        optDisabled.UserDataDirectory = _tempDir;
+        optDisabled.Features.Wealth = false;
+        var disabledMain = TestServices.CreateMainWindowViewModel(repo, optDisabled);
+        var window = new MainWindow { DataContext = disabledMain };
+        window.Show();
+        await disabledMain.InitializeAsync();
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(disabledMain.IsWealthEnabled);
+        disabledMain.OpenWealthCommand.Execute(null);
+        await disabledMain.OpenWealthCategoryCommand.ExecuteAsync("Crypto");
+        Assert.Equal(0, disabledMain.SelectedPageIndex);
+
+        disabledMain.SelectedPageIndex = 5;
+        Assert.Equal(0, disabledMain.SelectedPageIndex);
+
+        await disabledMain.Assistant.AskAsync("varlıklarımı aç", ct);
+        Assert.Contains("kapalı", disabledMain.Assistant.Messages[^1].Text, StringComparison.OrdinalIgnoreCase);
+
+        window.Close();
+    }
+
     private sealed class SimpleFactory(DbContextOptions<BorsaDbContext> options) : IDbContextFactory<BorsaDbContext>
     {
         public BorsaDbContext CreateDbContext() => new(options);

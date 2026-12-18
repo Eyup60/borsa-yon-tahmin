@@ -34,12 +34,16 @@ public static class DataServiceCollectionExtensions
         services.AddTransient<HttpRetryHandler>();
 
         services.AddHttpClient<YahooPriceProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All })
             .AddHttpMessageHandler<HttpRetryHandler>();
         services.AddHttpClient<RssNewsProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All })
             .AddHttpMessageHandler<HttpRetryHandler>();
         services.AddHttpClient<GdeltNewsProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All })
             .AddHttpMessageHandler<HttpRetryHandler>();
         services.AddHttpClient<KapNewsProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All })
             .AddHttpMessageHandler<HttpRetryHandler>();
         services.AddHttpClient<TcmbFxProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
             .AddHttpMessageHandler<HttpRetryHandler>();

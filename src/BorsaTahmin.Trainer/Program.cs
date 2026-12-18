@@ -28,11 +28,52 @@ if (komut is "--help" or "-h")
     return 0;
 }
 
-if (komut is not ("train-direction" or "train-sentiment" or "sync" or "fetch-history" or "import-archive"))
+if (komut is not ("train-direction" or "train-sentiment" or "sync" or "agreement" or "fetch-history" or "import-archive"))
 {
     Console.Error.WriteLine($"Bilinmeyen komut: {komut}");
     KullanimYazdir();
     return 1;
+}
+
+if (komut == "agreement")
+{
+    string? csvA = ArgumanDegeriAl(args, "--a");
+    string? csvB = ArgumanDegeriAl(args, "--b");
+    if (string.IsNullOrWhiteSpace(csvA) || string.IsNullOrWhiteSpace(csvB))
+    {
+        Console.Error.WriteLine("Hata: agreement komutu için --a <csvA> ve --b <csvB> parametreleri zorunludur.");
+        KullanimYazdir();
+        return 1;
+    }
+
+    try
+    {
+        var rapor = LabelAgreementCalculator.HesaplaDosyalardan(csvA, csvB);
+        var tr = CultureInfo.GetCultureInfo("tr-TR");
+        Console.WriteLine("=================================================================");
+        Console.WriteLine(" BorsaTahmin.Trainer — Etiketleyici Çapraz Kontrol (agreement)");
+        Console.WriteLine("=================================================================");
+        Console.WriteLine($"Dosya A      : {csvA}");
+        Console.WriteLine($"Dosya B      : {csvB}");
+        Console.WriteLine($"Ortak Başlık : {rapor.OrtakBaslikSayisi}");
+        Console.WriteLine(string.Create(tr, $"Uyum Oranı   : {rapor.UyumOrani:P2} ({rapor.EslesenSayisi}/{rapor.OrtakBaslikSayisi})"));
+        Console.WriteLine(string.Create(tr, $"Cohen Kappa  : {rapor.CohenKappa:F4}"));
+        if (rapor.Anlasmazliklar.Count > 0)
+        {
+            Console.WriteLine();
+            Console.WriteLine($"Uyuşmayan Başlıklar ({rapor.Anlasmazliklar.Count}):");
+            foreach (var d in rapor.Anlasmazliklar.Take(15))
+            {
+                Console.WriteLine($"  • [{d.EtiketA} vs {d.EtiketB}] {d.Baslik}");
+            }
+        }
+        return 0;
+    }
+    catch (Exception ex) when (ex is FileNotFoundException or InvalidOperationException)
+    {
+        Console.Error.WriteLine($"Hata: {ex.Message}");
+        return 1;
+    }
 }
 
 string? csvYolu = ArgumanDegeriAl(args, "--data");
@@ -45,6 +86,7 @@ bool demoModu = args.Any(a => string.Equals(a, "--demo", StringComparison.Ordina
 bool newsOnlyModu = args.Any(a => string.Equals(a, "--news-only", StringComparison.OrdinalIgnoreCase));
 bool rescoreSentiment = args.Any(a => string.Equals(a, "--rescore-sentiment", StringComparison.OrdinalIgnoreCase));
 bool noDbModu = args.Any(a => string.Equals(a, "--no-db", StringComparison.OrdinalIgnoreCase));
+bool sentetikDahil = args.Any(a => string.Equals(a, "--include-synthetic", StringComparison.OrdinalIgnoreCase));
 
 string? dbFullPath = !string.IsNullOrWhiteSpace(dbYoluArg) ? Path.GetFullPath(dbYoluArg) : null;
 string? efektifKlasor = dbFullPath is not null ? Path.GetDirectoryName(dbFullPath) : null;
@@ -221,15 +263,28 @@ if (komut == "train-sentiment")
     try
     {
         string egitimCsvYolu;
+        IReadOnlyList<string> kaynakDosyaAdlari;
         if (Directory.Exists(csvYolu))
         {
-            var dosyalar = Directory.GetFiles(csvYolu, "*.csv").OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+            var tumCsvler = Directory.GetFiles(csvYolu, "*.csv").OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+            var dosyalar = SentimentService.EtiketDosyalariniSec(csvYolu, sentetikDahil);
+            var atlananlar = tumCsvler.Except(dosyalar, StringComparer.OrdinalIgnoreCase)
+                .Select(Path.GetFileName)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .ToList();
+
+            if (atlananlar.Count > 0)
+            {
+                Console.WriteLine($"Atlanan  : {string.Join(", ", atlananlar)}");
+            }
+
             if (dosyalar.Count == 0)
             {
-                Console.Error.WriteLine($"Hata: Klasörde hiç .csv dosyası bulunamadı -> {csvYolu}");
+                Console.Error.WriteLine($"Hata: Klasörde eğitim için uygun gerçek etiket .csv dosyası bulunamadı -> {csvYolu}");
                 return 1;
             }
 
+            kaynakDosyaAdlari = dosyalar.Select(f => Path.GetFileName(f) ?? f).ToList();
             geciciCsv = Path.Combine(Path.GetTempPath(), $"borsa-sentiment-{Guid.NewGuid():N}.csv");
             var birlesikSatirlar = new List<string> { "Baslik,Etiket" };
             foreach (var dosya in dosyalar)
@@ -239,7 +294,7 @@ if (komut == "train-sentiment")
 
             await File.WriteAllLinesAsync(geciciCsv, birlesikSatirlar);
             egitimCsvYolu = geciciCsv;
-            Console.WriteLine($"Mod      : Klasördeki {dosyalar.Count} CSV dosyası ({csvYolu})");
+            Console.WriteLine($"Mod      : Klasördeki {dosyalar.Count} CSV dosyası ({string.Join(", ", kaynakDosyaAdlari)})");
         }
         else
         {
@@ -250,11 +305,12 @@ if (komut == "train-sentiment")
             }
 
             egitimCsvYolu = csvYolu;
+            kaynakDosyaAdlari = [Path.GetFileName(csvYolu) ?? csvYolu];
             Console.WriteLine($"Mod      : Etiketli Haber CSV ({csvYolu})");
         }
 
         var sentimentService = new SentimentService(modelStore);
-        var metrik = sentimentService.TrainAndSaveModel(egitimCsvYolu);
+        var metrik = sentimentService.TrainAndSaveModel(egitimCsvYolu, kaynakDosyaAdlari);
         Console.WriteLine($"Model    : {metrik.ModelName}");
         if (sentimentService.SonDegerlendirme is { } d)
         {
@@ -492,6 +548,10 @@ static void DuyguDegerlendirmesiYazdir(DuyguDegerlendirmesi d)
 {
     var tr = CultureInfo.GetCultureInfo("tr-TR");
     Console.WriteLine($"Veri     : {d.EgitimSayisi} eğitim / {d.TestSayisi} test başlığı (%80 / %20)");
+    if (d.KaynakDosyalar is { Count: > 0 })
+    {
+        Console.WriteLine($"Kaynak   : {string.Join(", ", d.KaynakDosyalar)} (toplam {d.ToplamBaslikSayisi ?? d.EgitimSayisi + d.TestSayisi} başlık)");
+    }
     Console.WriteLine(string.Create(tr,
         $"Sonuçlar : Doğruluk={d.Dogruluk:P2} | Makro doğruluk={d.MakroDogruluk:P2} | Makro-F1={d.MakroF1:F4} | Makro AUC (bire karşı hepsi)={d.MakroAuc:F4} | LogLoss={d.LogLoss:F4}"));
     Console.WriteLine();
@@ -514,8 +574,9 @@ static void DuyguDegerlendirmesiYazdir(DuyguDegerlendirmesi d)
 static void KullanimYazdir()
 {
     Console.WriteLine("Kullanım:");
-    Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- train-sentiment --data <yol.csv|klasor> [--out <klasor>]");
+    Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- train-sentiment --data <yol.csv|klasor> [--include-synthetic] [--out <klasor>]");
     Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- train-direction [--db <borsa.db> | --data <yol.csv> | --demo] [--news-only] [--rescore-sentiment] [--sentiment-dir <klasor>] [--out <klasor>]");
+    Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- agreement --a <etiketA.csv> --b <etiketB.csv>");
     Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- fetch-history [--from yyyy-MM-dd] [--to yyyy-MM-dd] [--out <arsiv.csv>] [--db <borsa.db>] [--no-db]");
     Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- import-archive --data <arsiv.csv|json> [--db <borsa.db>] [--sentiment-dir <klasor>]");
     Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- sync [--db <borsa.db>]");
@@ -523,6 +584,8 @@ static void KullanimYazdir()
     Console.WriteLine("Seçenekler:");
     Console.WriteLine("  --db <borsa.db>          SQLite veritabanı yolu (varsayılan: kullanıcı veri klasöründeki borsa.db).");
     Console.WriteLine("  --data <yol>             Etiketli CSV / haber arşivi dosyası veya klasörü.");
+    Console.WriteLine("  --include-synthetic      Sentetik örnek CSV dosyalarını da eğitime dahil eder.");
+    Console.WriteLine("  --a / --b <csv>          agreement komutu için karşılaştırılacak iki etiket dosyası.");
     Console.WriteLine("  --demo                   Sentetik çoklu hisse demo verisiyle eğitir.");
     Console.WriteLine("  --news-only              Yalnızca haber bulunan dönemdeki eğitim/test satırlarını kullanır.");
     Console.WriteLine("  --rescore-sentiment      Yön eğitimi öncesi haberleri ve günlük duygu skorlarını yeniden hesaplar.");

@@ -161,7 +161,7 @@ internal static class TestServices
         var wrapped = Options.Create(options);
         var settingsStore = settingsStoreOverride ?? CreateSettings();
         var authService = new LocalAuthService(wrapped, NullLogger<LocalAuthService>.Instance);
-        var auth = new AuthViewModel(authService, settingsStore, NullLogger<AuthViewModel>.Instance);
+        var auth = new AuthViewModel(authService, settingsStore, NullLogger<AuthViewModel>.Instance, wrapped);
         if (isAuthenticated)
         {
             auth.IsAuthenticated = true;
@@ -204,7 +204,7 @@ internal static class TestServices
 
         var assistant = new AssistantViewModel(
             Parser, stockList, chart, predictor, repository, models, NullLogger<AssistantViewModel>.Instance,
-            portfolio, wealth, dataSources, auth, wealthRepo);
+            portfolio, wealth, dataSources, auth, wealthRepo, wrapped);
 
         var guide = new AppGuideViewModel(settingsStore);
         return new MainWindowViewModel(auth, profile, portfolio, wealth, stockList, chart, prediction, news, dataSources, assistant, alerts, models, errors,

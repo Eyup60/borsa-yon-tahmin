@@ -1,4 +1,4 @@
-﻿using Microsoft.ML.Data;
+using Microsoft.ML.Data;
 
 namespace BorsaTahmin.ML.Sentiment;
 
@@ -46,4 +46,6 @@ public sealed record DuyguDegerlendirmesi(
     double LogLoss,
     IReadOnlyList<string> Siniflar,
     IReadOnlyList<DuyguSinifSonucu> SinifSonuclari,
-    IReadOnlyList<IReadOnlyList<int>> KarisiklikMatrisi);
+    IReadOnlyList<IReadOnlyList<int>> KarisiklikMatrisi,
+    IReadOnlyList<string>? KaynakDosyalar = null,
+    int? ToplamBaslikSayisi = null);
