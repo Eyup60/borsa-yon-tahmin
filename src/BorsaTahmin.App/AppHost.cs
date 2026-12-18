@@ -4,6 +4,7 @@ using BorsaTahmin.App.ViewModels;
 using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Options;
 using BorsaTahmin.Data;
+using BorsaTahmin.Data.Persistence;
 using BorsaTahmin.ML;
 using BorsaTahmin.ML.Assistant;
 using CommunityToolkit.Mvvm.Messaging;
@@ -45,10 +46,32 @@ public static class AppHost
         return builder.Build();
     }
 
+    /// <summary>Uygulama açılışında EF Core migration'larını ve başlangıç hisselerini uygular (ALT-09).</summary>
+    public static async Task InitializeDatabaseAsync(IHost host, CancellationToken ct = default)
+    {
+        var repo = host.Services.GetService<SqliteMarketDataRepository>();
+        if (repo is null)
+        {
+            return;
+        }
+
+        var logger = host.Services.GetRequiredService<ILogger<App>>();
+        try
+        {
+            await repo.EnsureInitializedAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Açılışta veritabanı migration'ı uygulanamadı");
+        }
+    }
+
     /// <summary>Arayüz servisleri ve ViewModel'ler. Tek ana pencere olduğu için ViewModel'ler singleton'dır.</summary>
     public static IServiceCollection AddAppServices(IServiceCollection services)
     {
         services.AddSingleton<IUserSettingsStore, JsonUserSettingsStore>();
+        services.AddSingleton<IAuthService, LocalAuthService>();
+        services.AddSingleton<IPortfolioService, LocalPortfolioService>();
         services.AddSingleton<IMessenger>(WeakReferenceMessenger.Default);
         services.AddSingleton<INetworkStatus, SystemNetworkStatus>();
         services.AddSingleton<ErrorHandler>();
@@ -64,6 +87,9 @@ public static class AppHost
 
         services.AddSingleton<IntentParser>();
 
+        services.AddSingleton<AuthViewModel>();
+        services.AddSingleton<ProfileViewModel>();
+        services.AddSingleton<PortfolioViewModel>();
         services.AddSingleton<StockListViewModel>();
         services.AddSingleton<ChartViewModel>();
         services.AddSingleton<PredictionPanelViewModel>();

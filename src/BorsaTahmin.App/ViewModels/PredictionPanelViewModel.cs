@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using BorsaTahmin.App.Messages;
 using BorsaTahmin.Core.Abstractions;
+using BorsaTahmin.Core.Entities;
 using BorsaTahmin.Core.Models;
 using BorsaTahmin.ML.Infrastructure;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -20,13 +21,39 @@ public sealed record HisseKarsilastirmaItemViewModel(
     string FarkText,
     bool IsPositiveGain);
 
+public sealed record PredictionHistoryItemViewModel(
+    DateOnly ForDate,
+    Direction PredictedDirection,
+    float Probability,
+    Direction? ActualDirection)
+{
+    public string DateText => ForDate.ToString("dd.MM.yyyy", PredictionPanelViewModel.Turkish);
+
+    public string PredictedText => PredictedDirection == Direction.Yukselis ? "▲ Yükseliş" : "▼ Düşüş";
+
+    public string ProbabilityText => Probability.ToString("P0", PredictionPanelViewModel.Turkish);
+
+    public string ActualText => ActualDirection switch
+    {
+        Direction.Yukselis => "▲ Yükseliş",
+        Direction.Dusus => "▼ Düşüş",
+        _ => "Bekliyor"
+    };
+
+    public bool IsHit => ActualDirection.HasValue && ActualDirection.Value == PredictedDirection;
+
+    public bool IsMiss => ActualDirection.HasValue && ActualDirection.Value != PredictedDirection;
+
+    public string ResultText => IsHit ? "İsabet" : IsMiss ? "Hata" : "Bekliyor";
+}
+
 /// <summary>
 /// Sağ panel yön tahmin kartı (UI-06) ve Model A / Model B karşılaştırma sekmesi (UI-07).
 /// </summary>
 public sealed partial class PredictionPanelViewModel
     : ViewModelBase, IRecipient<SelectedStockChangedMessage>, IRecipient<DataRefreshedMessage>
 {
-    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
+    internal static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
     private readonly IDirectionPredictor? _predictor;
     private readonly IMarketDataRepository? _repository;
@@ -141,6 +168,17 @@ public sealed partial class PredictionPanelViewModel
     private bool _hasStockBreakdown;
 
     public ObservableCollection<HisseKarsilastirmaItemViewModel> StockRows { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPredictionHistory))]
+    private IReadOnlyList<Prediction> _historyPoints = [];
+
+    public ObservableCollection<PredictionHistoryItemViewModel> PredictionHistory { get; } = [];
+
+    public bool HasPredictionHistory => HistoryPoints.Count > 0;
+
+    [ObservableProperty]
+    private string _historySummaryText = "Henüz kaydedilmiş tahmin geçmişi yok.";
 
     public async void Receive(SelectedStockChangedMessage message) => await PredictForSymbolAsync(message.Symbol);
 
@@ -269,6 +307,7 @@ public sealed partial class PredictionPanelViewModel
             SonuclariSifirla();
             TargetDateText = "Model yüklü değil";
             StatusMessage = "Önce BorsaTahmin.Trainer ile yön modelini eğitin.";
+            await LoadPredictionHistoryAsync(symbol, ct);
             return;
         }
 
@@ -277,11 +316,17 @@ public sealed partial class PredictionPanelViewModel
         {
             var from = DateOnly.FromDateTime(DateTime.Today.AddDays(-180));
             var bars = await _repository.GetPricesAsync(symbol, from, ct);
+            if (bars.Count >= 2)
+            {
+                await _repository.UpdateActualDirectionsAsync(symbol, bars, ct);
+            }
+
             if (bars.Count < 40)
             {
                 SonuclariSifirla();
                 TargetDateText = "Yetersiz geçmiş veri";
                 StatusMessage = $"Tahmin için en az 40 işlem günü gerekli (mevcut: {bars.Count}).";
+                await LoadPredictionHistoryAsync(symbol, ct);
                 return;
             }
 
@@ -307,6 +352,7 @@ public sealed partial class PredictionPanelViewModel
                 ModelAProbabilityText = "—";
             }
 
+            await LoadPredictionHistoryAsync(symbol, ct);
             StatusMessage = "Model B tahmini üretildi ve veritabanına kaydedildi.";
         }
         catch (Exception ex)
@@ -318,6 +364,61 @@ public sealed partial class PredictionPanelViewModel
         finally
         {
             IsLoading = false;
+        }
+    }
+
+    public async Task LoadPredictionHistoryAsync(string symbol, CancellationToken ct = default)
+    {
+        if (_repository is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var all = await _repository.GetPredictionsAsync(symbol, 30, ct);
+            var modelBOnly = all
+                .Where(p => string.Equals(p.ModelName, ModelNames.B, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            var selected = modelBOnly.Count > 0 ? modelBOnly : all.ToList();
+
+            var orderedAsc = selected
+                .OrderBy(p => p.ForDate)
+                .ToList();
+            HistoryPoints = orderedAsc;
+
+            PredictionHistory.Clear();
+            foreach (var p in orderedAsc.OrderByDescending(x => x.ForDate).Take(12))
+            {
+                PredictionHistory.Add(new PredictionHistoryItemViewModel(
+                    p.ForDate,
+                    p.Direction,
+                    p.Probability,
+                    p.ActualDirection));
+            }
+
+            if (orderedAsc.Count == 0)
+            {
+                HistorySummaryText = $"{symbol} için henüz kaydedilmiş tahmin geçmişi yok.";
+                return;
+            }
+
+            var evaluated = orderedAsc.Where(p => p.ActualDirection.HasValue).ToList();
+            if (evaluated.Count == 0)
+            {
+                HistorySummaryText = $"{symbol} · {orderedAsc.Count} tahmin (gerçekleşen kapanış bekleniyor)";
+                return;
+            }
+
+            int hits = evaluated.Count(p => p.ActualDirection!.Value == p.Direction);
+            double hitRate = (double)hits / evaluated.Count;
+            HistorySummaryText = string.Create(
+                Turkish,
+                $"{symbol} · {orderedAsc.Count} tahmin · {hits}/{evaluated.Count} isabet ({hitRate:P1})");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Tahmin geçmişi yüklenemedi: {Symbol}", symbol);
         }
     }
 

@@ -1,14 +1,20 @@
 using System.Globalization;
+using System.Text.Json;
 using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Entities;
 using BorsaTahmin.Core.Models;
 using BorsaTahmin.Core.Options;
+using BorsaTahmin.Data;
 using BorsaTahmin.Data.Persistence;
+using BorsaTahmin.Data.Services;
+using BorsaTahmin.ML;
 using BorsaTahmin.ML.Features;
 using BorsaTahmin.ML.Infrastructure;
 using BorsaTahmin.ML.Prediction;
 using BorsaTahmin.ML.Sentiment;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.ML;
@@ -22,7 +28,7 @@ if (komut is "--help" or "-h")
     return 0;
 }
 
-if (komut is not ("train-direction" or "train-sentiment"))
+if (komut is not ("train-direction" or "train-sentiment" or "sync"))
 {
     Console.Error.WriteLine($"Bilinmeyen komut: {komut}");
     KullanimYazdir();
@@ -34,22 +40,51 @@ string? dbYoluArg = ArgumanDegeriAl(args, "--db");
 string? ciktiKlasoru = ArgumanDegeriAl(args, "--out");
 bool demoModu = args.Any(a => string.Equals(a, "--demo", StringComparison.OrdinalIgnoreCase));
 
-string? efektifKlasor = ciktiKlasoru
-    ?? (!string.IsNullOrWhiteSpace(dbYoluArg) ? Path.GetDirectoryName(Path.GetFullPath(dbYoluArg)) : null);
+string? dbFullPath = !string.IsNullOrWhiteSpace(dbYoluArg) ? Path.GetFullPath(dbYoluArg) : null;
+string? efektifKlasor = dbFullPath is not null ? Path.GetDirectoryName(dbFullPath) : null;
 
-var appOptions = Options.Create(new AppOptions
+var yuklenenAyarlar = AyarlariYukle(efektifKlasor, dbFullPath is not null ? Path.GetFileName(dbFullPath) : null, ciktiKlasoru);
+var appOptions = Options.Create(yuklenenAyarlar);
+
+if (komut == "sync")
 {
-    UserDataDirectory = efektifKlasor,
-    Stocks =
-    [
-        new StockOption { Symbol = "THYAO", Name = "Türk Hava Yolları", IsIndex = false },
-        new StockOption { Symbol = "ASELS", Name = "Aselsan", IsIndex = false },
-        new StockOption { Symbol = "GARAN", Name = "Garanti BBVA", IsIndex = false },
-        new StockOption { Symbol = "AKBNK", Name = "Akbank", IsIndex = false },
-        new StockOption { Symbol = "BIMAS", Name = "BİM Mağazalar", IsIndex = false },
-        new StockOption { Symbol = "XU100", Name = "BIST 100 Endeksi", IsIndex = true }
-    ]
-});
+    Console.WriteLine("=================================================================");
+    Console.WriteLine(" BorsaTahmin.Trainer — Otomatik Veri Güncelleme Aracı (sync)");
+    Console.WriteLine("=================================================================");
+    Console.WriteLine($"Veritabanı : {appOptions.Value.ResolveDatabasePath()}");
+
+    var services = new ServiceCollection();
+    services.AddLogging(builder => builder.SetMinimumLevel(LogLevel.Warning));
+    services.AddSingleton(appOptions);
+    services.AddBorsaData();
+    services.AddBorsaML();
+
+    await using var sp = services.BuildServiceProvider();
+    var syncService = sp.GetRequiredService<IDataSyncService>();
+    var sonYuzde = -1;
+    var progress = new SyncKonsolIlerleme(p =>
+    {
+        if (p.Percent != sonYuzde)
+        {
+            sonYuzde = p.Percent;
+            Console.WriteLine($"[%{p.Percent,3}] {p.Step}");
+        }
+    });
+
+    var rapor = await syncService.SyncAsync(progress);
+    Console.WriteLine();
+    Console.WriteLine($"Özet : +{rapor.NewPriceBars} yeni fiyat çubuğu, +{rapor.NewNewsItems} yeni haber, {rapor.UpdatedSentimentDays} gün duygu skoru güncellendi.");
+    if (rapor.Warnings.Count > 0)
+    {
+        Console.WriteLine($"Uyarılar ({rapor.Warnings.Count}):");
+        foreach (var uyari in rapor.Warnings)
+        {
+            Console.WriteLine($"  • {uyari}");
+        }
+    }
+
+    return 0;
+}
 
 var ml = new MLContext(seed: 42);
 var modelStore = new ModelStore(ml, appOptions, NullLogger<ModelStore>.Instance);
@@ -62,33 +97,69 @@ if (komut == "train-sentiment")
 
     if (string.IsNullOrWhiteSpace(csvYolu))
     {
-        Console.Error.WriteLine("Hata: train-sentiment komutu için --data <yol.csv> parametresi zorunludur.");
+        Console.Error.WriteLine("Hata: train-sentiment komutu için --data <yol.csv | klasor> parametresi zorunludur.");
         KullanimYazdir();
         return 1;
     }
 
-    if (!File.Exists(csvYolu))
+    string? geciciCsv = null;
+    try
     {
-        Console.Error.WriteLine($"Hata: Belirtilen CSV dosyası bulunamadı -> {csvYolu}");
-        return 1;
+        string egitimCsvYolu;
+        if (Directory.Exists(csvYolu))
+        {
+            var dosyalar = Directory.GetFiles(csvYolu, "*.csv").OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+            if (dosyalar.Count == 0)
+            {
+                Console.Error.WriteLine($"Hata: Klasörde hiç .csv dosyası bulunamadı -> {csvYolu}");
+                return 1;
+            }
+
+            geciciCsv = Path.Combine(Path.GetTempPath(), $"borsa-sentiment-{Guid.NewGuid():N}.csv");
+            var birlesikSatirlar = new List<string> { "Baslik,Etiket" };
+            foreach (var dosya in dosyalar)
+            {
+                birlesikSatirlar.AddRange(File.ReadLines(dosya).Skip(1).Where(l => !string.IsNullOrWhiteSpace(l)));
+            }
+
+            await File.WriteAllLinesAsync(geciciCsv, birlesikSatirlar);
+            egitimCsvYolu = geciciCsv;
+            Console.WriteLine($"Mod      : Klasördeki {dosyalar.Count} CSV dosyası ({csvYolu})");
+        }
+        else
+        {
+            if (!File.Exists(csvYolu))
+            {
+                Console.Error.WriteLine($"Hata: Belirtilen CSV dosyası bulunamadı -> {csvYolu}");
+                return 1;
+            }
+
+            egitimCsvYolu = csvYolu;
+            Console.WriteLine($"Mod      : Etiketli Haber CSV ({csvYolu})");
+        }
+
+        var sentimentService = new SentimentService(modelStore);
+        var metrik = sentimentService.TrainAndSaveModel(egitimCsvYolu);
+        Console.WriteLine($"Model    : {metrik.ModelName}");
+        if (sentimentService.SonDegerlendirme is { } d)
+        {
+            DuyguDegerlendirmesiYazdir(d);
+        }
+
+        Console.WriteLine();
+        Console.WriteLine($"Kaydedilen Model ve Metrikler -> {modelStore.ModelsDirectory}");
+        Console.WriteLine($"  • {ModelStore.SentimentModel}");
+        Console.WriteLine($"  • {ModelStore.SentimentMetrics}");
+        Console.WriteLine($"  • {ModelStore.SentimentEvaluation}");
+        return 0;
     }
-
-    var sentimentService = new SentimentService(modelStore);
-    Console.WriteLine($"Mod      : Etiketli Haber CSV ({csvYolu})");
-
-    var metrik = sentimentService.TrainAndSaveModel(csvYolu);
-    Console.WriteLine($"Model    : {metrik.ModelName}");
-    if (sentimentService.SonDegerlendirme is { } d)
+    finally
     {
-        DuyguDegerlendirmesiYazdir(d);
+        if (geciciCsv is not null && File.Exists(geciciCsv))
+        {
+            File.Delete(geciciCsv);
+        }
     }
-
-    Console.WriteLine();
-    Console.WriteLine($"Kaydedilen Model ve Metrikler -> {modelStore.ModelsDirectory}");
-    Console.WriteLine($"  • {ModelStore.SentimentModel}");
-    Console.WriteLine($"  • {ModelStore.SentimentMetrics}");
-    Console.WriteLine($"  • {ModelStore.SentimentEvaluation}");
-    return 0;
 }
 
 var featureBuilder = new FeatureBuilder();
@@ -276,14 +347,92 @@ static void DuyguDegerlendirmesiYazdir(DuyguDegerlendirmesi d)
 static void KullanimYazdir()
 {
     Console.WriteLine("Kullanım:");
-    Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- train-sentiment --data <yol.csv> [--out <klasor>]");
+    Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- train-sentiment --data <yol.csv|klasor> [--out <klasor>]");
     Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- train-direction [--db <borsa.db> | --data <yol.csv> | --demo] [--out <klasor>]");
+    Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- sync [--db <borsa.db>]");
     Console.WriteLine();
     Console.WriteLine("Seçenekler:");
-    Console.WriteLine("  --db <borsa.db>    SQLite veritabanından gerçek fiyat ve duygu verileriyle eğitir (varsayılan).");
-    Console.WriteLine("  --data <yol.csv>   Etiketli CSV dosyasından eğitir (train-sentiment için zorunludur).");
+    Console.WriteLine("  --db <borsa.db>    SQLite veritabanı yolu (varsayılan: kullanıcı veri klasöründeki borsa.db).");
+    Console.WriteLine("  --data <yol>       Etiketli CSV dosyası veya CSV klasörü (train-sentiment için zorunludur).");
     Console.WriteLine("  --demo             Sentetik çoklu hisse demo verisiyle eğitir.");
     Console.WriteLine("  --out <klasor>     Model .zip ve metrik .json dosyalarının yazılacağı klasörü belirler.");
+}
+
+static AppOptions AyarlariYukle(string? userDataDir, string? dbFileName, string? modelsDir)
+{
+    AppOptions? options = null;
+    foreach (var aday in new[]
+    {
+        Path.Combine(Directory.GetCurrentDirectory(), "src", "BorsaTahmin.App", "appsettings.json"),
+        Path.Combine(AppContext.BaseDirectory, "appsettings.json")
+    })
+    {
+        if (!File.Exists(aday))
+        {
+            continue;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(aday));
+            if (doc.RootElement.TryGetProperty(AppOptions.SectionName, out var borsaEl))
+            {
+                options = JsonSerializer.Deserialize<AppOptions>(borsaEl.GetRawText(), new JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true
+                });
+                if (options is not null)
+                {
+                    break;
+                }
+            }
+        }
+        catch
+        {
+            // Ayar dosyası okunamazsa varsayılan BIST listesi kullanılır.
+        }
+    }
+
+    options ??= new AppOptions();
+    if (options.Stocks.Count == 0)
+    {
+        options.Stocks =
+        [
+            new StockOption { Symbol = "THYAO", Name = "Türk Hava Yolları", IsIndex = false, Aliases = ["THY", "Türk Hava Yolları", "Türk Hava"] },
+            new StockOption { Symbol = "ASELS", Name = "Aselsan", IsIndex = false, Aliases = ["Aselsan"] },
+            new StockOption { Symbol = "GARAN", Name = "Garanti BBVA", IsIndex = false, Aliases = ["Garanti"] },
+            new StockOption { Symbol = "AKBNK", Name = "Akbank", IsIndex = false, Aliases = ["Akbank"] },
+            new StockOption { Symbol = "BIMAS", Name = "BİM Birleşik Mağazalar", IsIndex = false, Aliases = ["BİM"] },
+            new StockOption { Symbol = "TUPRS", Name = "Tüpraş", IsIndex = false, Aliases = ["Tüpraş", "Türkiye Petrol Rafinerileri"] },
+            new StockOption { Symbol = "KCHOL", Name = "Koç Holding", IsIndex = false, Aliases = ["Koç Holding"] },
+            new StockOption { Symbol = "EREGL", Name = "Ereğli Demir Çelik", IsIndex = false, Aliases = ["Erdemir", "Ereğli Demir Çelik", "Ereğli"] },
+            new StockOption { Symbol = "SAHOL", Name = "Sabancı Holding", IsIndex = false, Aliases = ["Sabancı Holding", "Sabancı"] },
+            new StockOption { Symbol = "SISE", Name = "Şişecam", IsIndex = false, Aliases = ["Şişecam", "Türkiye Şişe"] },
+            new StockOption { Symbol = "FROTO", Name = "Ford Otosan", IsIndex = false, Aliases = ["Ford Otosan", "Ford"] },
+            new StockOption { Symbol = "TCELL", Name = "Turkcell", IsIndex = false, Aliases = ["Turkcell"] },
+            new StockOption { Symbol = "YKBNK", Name = "Yapı Kredi", IsIndex = false, Aliases = ["Yapı Kredi", "Yapı ve Kredi Bankası"] },
+            new StockOption { Symbol = "ISCTR", Name = "İş Bankası C", IsIndex = false, Aliases = ["İş Bankası", "Türkiye İş Bankası"] },
+            new StockOption { Symbol = "PGSUS", Name = "Pegasus", IsIndex = false, Aliases = ["Pegasus", "Pegasus Hava"] },
+            new StockOption { Symbol = "XU100", Name = "BIST 100", IsIndex = true, Aliases = ["BIST", "Borsa İstanbul", "endeks"] }
+        ];
+    }
+
+    if (!string.IsNullOrWhiteSpace(userDataDir))
+    {
+        options.UserDataDirectory = userDataDir;
+    }
+
+    if (!string.IsNullOrWhiteSpace(dbFileName))
+    {
+        options.DatabaseFileName = dbFileName;
+    }
+
+    if (!string.IsNullOrWhiteSpace(modelsDir))
+    {
+        options.ModelsDirectory = Path.GetFullPath(modelsDir);
+    }
+
+    return options;
 }
 
 static string? ArgumanDegeriAl(string[] args, string anahtar)
@@ -298,7 +447,12 @@ static string? ArgumanDegeriAl(string[] args, string anahtar)
 
 static List<HibritOzellikSatiri> DemoVerisiUret(BellekMarketRepository repo, FeatureBuilder builder)
 {
-    var hisseler = new[] { "THYAO", "ASELS", "GARAN", "AKBNK", "BIMAS" };
+    var hisseler = new[]
+    {
+        "THYAO", "ASELS", "GARAN", "AKBNK", "BIMAS",
+        "TUPRS", "KCHOL", "EREGL", "SAHOL", "SISE",
+        "FROTO", "TCELL", "YKBNK", "ISCTR", "PGSUS"
+    };
     var baslangic = new DateOnly(2025, 1, 2);
     const int gunSayisi = 160;
     var rng = new Random(42);
@@ -344,7 +498,18 @@ static List<HibritOzellikSatiri> DemoVerisiUret(BellekMarketRepository repo, Fea
             "ASELS" => 78m,
             "GARAN" => 124m,
             "AKBNK" => 62m,
-            _ => 480m
+            "BIMAS" => 480m,
+            "TUPRS" => 155m,
+            "KCHOL" => 195m,
+            "EREGL" => 48m,
+            "SAHOL" => 96m,
+            "SISE" => 42m,
+            "FROTO" => 980m,
+            "TCELL" => 94m,
+            "YKBNK" => 31m,
+            "ISCTR" => 14m,
+            "PGSUS" => 240m,
+            _ => 100m
         };
 
         var duyguGecmisi = new double[gunSayisi];
@@ -385,6 +550,11 @@ static List<HibritOzellikSatiri> DemoVerisiUret(BellekMarketRepository repo, Fea
     }
 
     return tumSatirlar;
+}
+
+file sealed class SyncKonsolIlerleme(Action<SyncProgress> onReport) : IProgress<SyncProgress>
+{
+    public void Report(SyncProgress value) => onReport(value);
 }
 
 file sealed class BasitDbContextFactory(DbContextOptions<BorsaDbContext> dbOptions) : IDbContextFactory<BorsaDbContext>

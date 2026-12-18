@@ -31,4 +31,9 @@
     <ProjectReference Include="..\..\src\BorsaTahmin.App\BorsaTahmin.App.csproj" />
   </ItemGroup>
 
+  <!-- App projesindeki gömülü modeller test çıktı klasöründe kalmasın ki "model yok" testleri izole kalsın. -->
+  <Target Name="ExcludeBundledModelsFromTestOutput" AfterTargets="Build">
+    <RemoveDir Directories="$(OutDir)models" />
+  </Target>
+
 </Project>

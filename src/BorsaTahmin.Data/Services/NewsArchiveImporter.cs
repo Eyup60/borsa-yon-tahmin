@@ -12,12 +12,17 @@ namespace BorsaTahmin.Data.Services;
 
 public sealed record ArchiveImportResult(int InsertedCount, int SkippedDuplicateCount, int ErrorCount);
 
+public interface INewsArchiveImporter
+{
+    Task<ArchiveImportResult> ImportAsync(string filePath, CancellationToken ct = default);
+}
+
 /// <summary>
-/// Geçmiş haber arşivini CSV veya JSON dosyasından içe aktarır; hatalı satırları sayıp raporlar (VR-03).
+/// Geçmiş haber arşivini CSV veya JSON dosyasından içe aktarır; hatalı satırları sayıp raporlar (VR-03, UI-08).
 /// </summary>
 public sealed class NewsArchiveImporter(
     SqliteMarketDataRepository repository,
-    IOptions<AppOptions> options)
+    IOptions<AppOptions> options) : INewsArchiveImporter
 {
     private readonly StockNewsMatcher _matcher = new(options.Value.Stocks);
 
@@ -56,20 +61,19 @@ public sealed class NewsArchiveImporter(
         {
             try
             {
-                var headline = el.TryGetProperty("headline", out var h) ? h.GetString()?.Trim() : null;
-                var dateStr = el.TryGetProperty("publishedAt", out var d) ? d.GetString()?.Trim() : null;
+                var headline = TryGetString(el, "headline") ?? TryGetString(el, "Headline");
+                var dateStr = TryGetString(el, "publishedAt") ?? TryGetString(el, "PublishedAt");
                 if (string.IsNullOrWhiteSpace(headline) || !DateTime.TryParse(dateStr, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var dt))
                 {
                     errors++;
                     continue;
                 }
 
-                var source = el.TryGetProperty("source", out var s) && !string.IsNullOrWhiteSpace(s.GetString()) ? s.GetString()!.Trim() : "Arşiv";
-                var url = el.TryGetProperty("url", out var u) && !string.IsNullOrWhiteSpace(u.GetString())
-                    ? u.GetString()!.Trim()
-                    : BuildArchiveUrl(source, dt, headline);
-                var symbol = el.TryGetProperty("symbol", out var sym) && !string.IsNullOrWhiteSpace(sym.GetString())
-                    ? sym.GetString()!.Trim().ToUpperInvariant()
+                var source = TryGetString(el, "source") ?? TryGetString(el, "Source") ?? "Arşiv";
+                var url = TryGetString(el, "url") ?? TryGetString(el, "Url") ?? BuildArchiveUrl(source, dt, headline);
+                var rawSymbol = TryGetString(el, "symbol") ?? TryGetString(el, "Symbol");
+                var symbol = !string.IsNullOrWhiteSpace(rawSymbol)
+                    ? rawSymbol.ToUpperInvariant()
                     : _matcher.MatchSymbol(headline);
 
                 items.Add(new NewsItem
@@ -105,27 +109,27 @@ public sealed class NewsArchiveImporter(
                 continue;
             }
 
-            var parts = raw.Split(',');
-            if (parts.Length < 2 ||
-                !DateTime.TryParse(parts[0].Trim().Trim('"'), CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var dt))
+            var parts = SplitCsvLine(raw);
+            if (parts.Count < 2 ||
+                !DateTime.TryParse(parts[0].Trim(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var dt))
             {
                 errors++;
                 continue;
             }
 
-            var headline = parts[1].Trim().Trim('"');
+            var headline = parts[1].Trim();
             if (string.IsNullOrWhiteSpace(headline))
             {
                 errors++;
                 continue;
             }
 
-            var source = parts.Length > 2 && !string.IsNullOrWhiteSpace(parts[2].Trim().Trim('"')) ? parts[2].Trim().Trim('"') : "Arşiv";
-            var url = parts.Length > 3 && !string.IsNullOrWhiteSpace(parts[3].Trim().Trim('"'))
-                ? parts[3].Trim().Trim('"')
+            var source = parts.Count > 2 && !string.IsNullOrWhiteSpace(parts[2]) ? parts[2].Trim() : "Arşiv";
+            var url = parts.Count > 3 && !string.IsNullOrWhiteSpace(parts[3])
+                ? parts[3].Trim()
                 : BuildArchiveUrl(source, dt, headline);
-            var symbol = parts.Length > 4 && !string.IsNullOrWhiteSpace(parts[4].Trim().Trim('"'))
-                ? parts[4].Trim().Trim('"').ToUpperInvariant()
+            var symbol = parts.Count > 4 && !string.IsNullOrWhiteSpace(parts[4])
+                ? parts[4].Trim().ToUpperInvariant()
                 : _matcher.MatchSymbol(headline);
 
             items.Add(new NewsItem
@@ -141,6 +145,47 @@ public sealed class NewsArchiveImporter(
 
         return (items, errors);
     }
+
+    private static List<string> SplitCsvLine(string line)
+    {
+        var fields = new List<string>();
+        var sb = new StringBuilder();
+        bool inQuotes = false;
+
+        for (int i = 0; i < line.Length; i++)
+        {
+            char c = line[i];
+            if (c == '"')
+            {
+                if (inQuotes && i + 1 < line.Length && line[i + 1] == '"')
+                {
+                    sb.Append('"');
+                    i++;
+                }
+                else
+                {
+                    inQuotes = !inQuotes;
+                }
+            }
+            else if (c == ',' && !inQuotes)
+            {
+                fields.Add(sb.ToString());
+                sb.Clear();
+            }
+            else
+            {
+                sb.Append(c);
+            }
+        }
+
+        fields.Add(sb.ToString());
+        return fields;
+    }
+
+    private static string? TryGetString(JsonElement el, string name) =>
+        el.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.String
+            ? prop.GetString()?.Trim() is { Length: > 0 } value ? value : null
+            : null;
 
     private static string BuildArchiveUrl(string source, DateTime publishedTr, string headline)
     {

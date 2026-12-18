@@ -8,11 +8,15 @@
     <!-- Mum (OHLC) + hacim grafiği (UI-03). Çizim code-behind'da ScottPlot ile yapılır. -->
     <Border Classes="card" Padding="20,16,16,12">
         <DockPanel>
-            <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto">
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,Auto">
                 <TextBlock Text="{Binding Title}" Classes="card-title" VerticalAlignment="Center" />
                 <ProgressBar Grid.Column="1" IsIndeterminate="True" IsVisible="{Binding IsLoading}"
                              Width="80" MinHeight="3" Margin="14,0" VerticalAlignment="Center" HorizontalAlignment="Left" />
-                <ListBox Grid.Column="2" Classes="ranges" ItemsSource="{Binding Ranges}" SelectedItem="{Binding SelectedRange}">
+                <CheckBox Grid.Column="2" Content="Duygu ekseni" IsChecked="{Binding ShowSentimentAxis}"
+                          IsVisible="{Binding HasSentimentOverlay}"
+                          Foreground="{StaticResource LimeBrush}" FontSize="11"
+                          Margin="0,0,12,0" VerticalAlignment="Center" />
+                <ListBox Grid.Column="3" Classes="ranges" ItemsSource="{Binding Ranges}" SelectedItem="{Binding SelectedRange}">
                     <ListBox.ItemsPanel>
                         <ItemsPanelTemplate>
                             <StackPanel Orientation="Horizontal" />

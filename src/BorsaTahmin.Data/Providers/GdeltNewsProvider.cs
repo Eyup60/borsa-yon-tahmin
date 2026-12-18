@@ -1,34 +1,49 @@
 using System.Globalization;
+using System.Net;
 using System.Text.Json;
-using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Entities;
 using BorsaTahmin.Core.Exceptions;
 using BorsaTahmin.Core.Options;
-using BorsaTahmin.Data.Alignment;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace BorsaTahmin.Data.Providers;
 
 /// <summary>
-/// GDELT DOC 2.0 API üzerinden Türkçe finans/BIST haber başlıklarını çeker (VR-03).
+/// GDELT DOC 2.0 API üzerinden Türkçe finans/BIST haber başlıklarını çeker (VR-03, VR-11).
+/// GDELT'in istek hız sınırına (5 saniyede 1 istek) uymak için ardışık çağrıları sıraya koyar.
 /// </summary>
-public sealed class GdeltNewsProvider(
-    HttpClient httpClient,
-    IOptions<AppOptions> options,
-    ILogger<GdeltNewsProvider> logger) : INewsProvider
+public sealed class GdeltNewsProvider : NewsProviderBase
 {
-    private static readonly TimeZoneInfo TurkeyTimeZone = ResolveTurkeyTimeZone();
-    private readonly StockNewsMatcher _matcher = new(options.Value.Stocks);
+    private static readonly TimeSpan DefaultMinRequestInterval = TimeSpan.FromSeconds(5.5);
 
-    public string SourceName => "GDELT";
+    private readonly SemaphoreSlim _rateLimitGate = new(1, 1);
+    private readonly TimeSpan _minRequestInterval;
+    private DateTimeOffset _lastRequestUtc = DateTimeOffset.MinValue;
 
-    public DateOnly AlignTradingDay(DateTime publishTime) =>
-        BistTradingCalendar.AlignNewsPublishTime(publishTime, options.Value.NewsCutoffTime);
-
-    public async Task<IReadOnlyList<NewsItem>> FetchNewsAsync(string symbol, CancellationToken ct = default)
+    public GdeltNewsProvider(
+        HttpClient httpClient,
+        IOptions<AppOptions> options,
+        ILogger<GdeltNewsProvider> logger)
+        : this(httpClient, options, logger, DefaultMinRequestInterval)
     {
-        var stockOption = options.Value.Stocks.FirstOrDefault(s =>
+    }
+
+    internal GdeltNewsProvider(
+        HttpClient httpClient,
+        IOptions<AppOptions> options,
+        ILogger<GdeltNewsProvider> logger,
+        TimeSpan minRequestInterval)
+        : base(httpClient, options, logger)
+    {
+        _minRequestInterval = minRequestInterval;
+    }
+
+    public override string SourceName => "GDELT";
+
+    public override async Task<IReadOnlyList<NewsItem>> FetchNewsAsync(string symbol, CancellationToken ct = default)
+    {
+        var stockOption = Options.Stocks.FirstOrDefault(s =>
             string.Equals(s.Symbol, symbol, StringComparison.OrdinalIgnoreCase));
 
         var query = BuildQuery(symbol, stockOption);
@@ -36,10 +51,15 @@ public sealed class GdeltNewsProvider(
 
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) BorsaTahmin/1.0");
+            await WaitForRateLimitAsync(ct);
 
-            using var response = await httpClient.SendAsync(request, ct);
+            using var request = CreateGetRequest(url, "application/json");
+            using var response = await HttpClient.SendAsync(request, ct);
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+            {
+                throw new DataSourceException(SourceName, "GDELT oran sınırına takıldı (HTTP 429); birkaç saniye sonra yeniden deneyin.");
+            }
+
             if (!response.IsSuccessStatusCode)
             {
                 throw new DataSourceException(SourceName, $"GDELT API HTTP {(int)response.StatusCode} döndürdü.");
@@ -60,7 +80,7 @@ public sealed class GdeltNewsProvider(
             var list = new List<NewsItem>();
             foreach (var art in articles.EnumerateArray())
             {
-                var title = art.TryGetProperty("title", out var t) ? RssNewsProvider.CleanHeadline(t.GetString()) : "";
+                var title = art.TryGetProperty("title", out var t) ? CleanHeadline(t.GetString()) : "";
                 var link = art.TryGetProperty("url", out var u) ? u.GetString()?.Trim() : null;
                 if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(link))
                 {
@@ -70,18 +90,12 @@ public sealed class GdeltNewsProvider(
                 var seenDate = art.TryGetProperty("seendate", out var sd) ? sd.GetString() : null;
                 var publishedTr = ParseGdeltDate(seenDate);
 
-                var matched = _matcher.MatchSymbol(title)
-                              ?? (string.IsNullOrWhiteSpace(symbol) || stockOption?.IsIndex == true ? null : symbol.ToUpperInvariant());
+                var matched = Matcher.MatchSymbol(title)
+                              ?? (string.IsNullOrWhiteSpace(symbol) || symbol.Contains(',') || stockOption?.IsIndex == true
+                                  ? null
+                                  : symbol.ToUpperInvariant());
 
-                list.Add(new NewsItem
-                {
-                    Symbol = matched,
-                    PublishedAt = publishedTr,
-                    TradingDay = AlignTradingDay(publishedTr),
-                    Headline = title,
-                    Source = "GDELT",
-                    Url = link
-                });
+                list.Add(CreateNewsItem(title, publishedTr, link, source: SourceName, symbol: matched));
             }
 
             return list.DistinctBy(x => x.Url).ToList();
@@ -96,8 +110,33 @@ public sealed class GdeltNewsProvider(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "GDELT haber çekme hatası: {Symbol}", symbol);
+            Logger.LogWarning(ex, "GDELT haber çekme hatası: {Symbol}", symbol);
             throw new DataSourceException(SourceName, "GDELT haber akışına ulaşılamadı.", ex);
+        }
+    }
+
+    private async Task WaitForRateLimitAsync(CancellationToken ct)
+    {
+        if (_minRequestInterval <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        await _rateLimitGate.WaitAsync(ct);
+        try
+        {
+            var elapsed = DateTimeOffset.UtcNow - _lastRequestUtc;
+            if (_lastRequestUtc != DateTimeOffset.MinValue && elapsed < _minRequestInterval)
+            {
+                var wait = _minRequestInterval - elapsed;
+                await Task.Delay(wait, ct);
+            }
+
+            _lastRequestUtc = DateTimeOffset.UtcNow;
+        }
+        finally
+        {
+            _rateLimitGate.Release();
         }
     }
 
@@ -106,6 +145,14 @@ public sealed class GdeltNewsProvider(
         if (string.IsNullOrWhiteSpace(symbol) || stock is { IsIndex: true })
         {
             return "(\"Borsa İstanbul\" OR BIST100 OR XU100) sourcelang:turkish";
+        }
+
+        if (symbol.Contains(','))
+        {
+            var batchTerms = symbol.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(s => s.ToUpperInvariant())
+                .Distinct();
+            return $"({string.Join(" OR ", batchTerms)}) sourcelang:turkish";
         }
 
         var terms = new List<string> { symbol.ToUpperInvariant() };
@@ -123,21 +170,9 @@ public sealed class GdeltNewsProvider(
             DateTime.TryParseExact(seenDate, "yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var utc))
         {
-            return TimeZoneInfo.ConvertTimeFromUtc(utc, TurkeyTimeZone);
+            return UtcToTurkeyTime(utc);
         }
 
-        return TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TurkeyTimeZone);
-    }
-
-    private static TimeZoneInfo ResolveTurkeyTimeZone()
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Turkey Standard Time");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
-        }
+        return NowTurkey();
     }
 }

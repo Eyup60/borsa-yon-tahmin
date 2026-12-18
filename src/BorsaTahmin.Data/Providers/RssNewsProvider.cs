@@ -1,14 +1,8 @@
-using System.Net;
-using System.Security.Cryptography;
 using System.ServiceModel.Syndication;
-using System.Text;
-using System.Text.RegularExpressions;
 using System.Xml;
-using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Entities;
 using BorsaTahmin.Core.Exceptions;
 using BorsaTahmin.Core.Options;
-using BorsaTahmin.Data.Alignment;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -17,10 +11,10 @@ namespace BorsaTahmin.Data.Providers;
 /// <summary>
 /// Türkçe ekonomi ve finans RSS akışlarından haber başlıklarını toplar ve BIST işlem gününe hizalar (VR-02, VR-07).
 /// </summary>
-public sealed partial class RssNewsProvider(
+public sealed class RssNewsProvider(
     HttpClient httpClient,
     IOptions<AppOptions> options,
-    ILogger<RssNewsProvider> logger) : INewsProvider
+    ILogger<RssNewsProvider> logger) : NewsProviderBase(httpClient, options, logger)
 {
     private static readonly (string Name, string Url)[] DefaultFeeds =
     [
@@ -29,21 +23,15 @@ public sealed partial class RssNewsProvider(
         ("Investing TR", "https://tr.investing.com/rss/news_25.rss"),
     ];
 
-    private static readonly TimeZoneInfo TurkeyTimeZone = ResolveTurkeyTimeZone();
-    private readonly StockNewsMatcher _matcher = new(options.Value.Stocks);
-
-    public string SourceName => "Finans RSS";
-
-    public DateOnly AlignTradingDay(DateTime publishTime) =>
-        BistTradingCalendar.AlignNewsPublishTime(publishTime, options.Value.NewsCutoffTime);
+    public override string SourceName => "Finans RSS";
 
     /// <summary>Akışlar appsettings.json'dan okunur (ALT-08); ayar boşsa varsayılan liste kullanılır.</summary>
     private (string Name, string Url)[] Feeds =>
-        options.Value.RssFeeds is { Count: > 0 } configured
+        Options.RssFeeds is { Count: > 0 } configured
             ? configured.Where(f => !string.IsNullOrWhiteSpace(f.Url)).Select(f => (f.Name, f.Url)).ToArray()
             : DefaultFeeds;
 
-    public async Task<IReadOnlyList<NewsItem>> FetchNewsAsync(string symbol, CancellationToken ct = default)
+    public override async Task<IReadOnlyList<NewsItem>> FetchNewsAsync(string symbol, CancellationToken ct = default)
     {
         var results = new List<NewsItem>();
         int failedFeeds = 0;
@@ -53,14 +41,12 @@ public sealed partial class RssNewsProvider(
         {
             try
             {
-                using var request = new HttpRequestMessage(HttpMethod.Get, feedUrl);
-                request.Headers.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) BorsaTahmin/1.0");
-
-                using var response = await httpClient.SendAsync(request, ct);
+                using var request = CreateGetRequest(feedUrl);
+                using var response = await HttpClient.SendAsync(request, ct);
                 if (!response.IsSuccessStatusCode)
                 {
                     failedFeeds++;
-                    logger.LogWarning("RSS akışı yanıt vermedi ({Feed}): HTTP {Status}", feedName, (int)response.StatusCode);
+                    Logger.LogWarning("RSS akışı yanıt vermedi ({Feed}): HTTP {Status}", feedName, (int)response.StatusCode);
                     continue;
                 }
 
@@ -70,16 +56,14 @@ public sealed partial class RssNewsProvider(
 
                 foreach (var item in feed.Items)
                 {
-                    var rawTitle = item.Title?.Text;
-                    var headline = CleanHeadline(rawTitle);
+                    var headline = CleanHeadline(item.Title?.Text);
                     if (string.IsNullOrWhiteSpace(headline))
                     {
                         continue;
                     }
 
-                    var matchedSymbol = _matcher.MatchSymbol(headline);
-                    if (!string.IsNullOrWhiteSpace(symbol) &&
-                        !string.Equals(matchedSymbol, symbol, StringComparison.OrdinalIgnoreCase))
+                    var matchedSymbol = Matcher.MatchSymbol(headline);
+                    if (!MatchesRequestedSymbol(symbol, matchedSymbol))
                     {
                         continue;
                     }
@@ -90,21 +74,13 @@ public sealed partial class RssNewsProvider(
                             ? item.LastUpdatedTime
                             : DateTimeOffset.UtcNow;
 
-                    var publishedTr = TimeZoneInfo.ConvertTime(publishedOffset, TurkeyTimeZone).DateTime;
+                    var publishedTr = ToTurkeyTime(publishedOffset);
                     var link = item.Links.FirstOrDefault()?.Uri?.ToString();
                     var url = !string.IsNullOrWhiteSpace(link)
                         ? link.Trim()
                         : $"archive:{ComputeHash($"{feedName}|{publishedTr:yyyyMMddHHmm}|{headline}")}";
 
-                    results.Add(new NewsItem
-                    {
-                        Symbol = matchedSymbol,
-                        PublishedAt = publishedTr,
-                        TradingDay = AlignTradingDay(publishedTr),
-                        Headline = headline,
-                        Source = feedName,
-                        Url = url
-                    });
+                    results.Add(CreateNewsItem(headline, publishedTr, url, source: feedName, symbol: matchedSymbol));
                 }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -114,7 +90,7 @@ public sealed partial class RssNewsProvider(
             catch (Exception ex)
             {
                 failedFeeds++;
-                logger.LogWarning(ex, "RSS akışı okunamadı: {Feed}", feedName);
+                Logger.LogWarning(ex, "RSS akışı okunamadı: {Feed}", feedName);
             }
         }
 
@@ -125,40 +101,4 @@ public sealed partial class RssNewsProvider(
 
         return results.DistinctBy(x => x.Url).ToList();
     }
-
-    internal static string CleanHeadline(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return string.Empty;
-        }
-
-        var decoded = WebUtility.HtmlDecode(raw);
-        var noHtml = HtmlTagRegex().Replace(decoded, " ");
-        return MultiSpaceRegex().Replace(noHtml, " ").Trim();
-    }
-
-    private static string ComputeHash(string text)
-    {
-        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(text));
-        return Convert.ToHexString(bytes)[..24].ToLowerInvariant();
-    }
-
-    private static TimeZoneInfo ResolveTurkeyTimeZone()
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Turkey Standard Time");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
-        }
-    }
-
-    [GeneratedRegex("<.*?>")]
-    private static partial Regex HtmlTagRegex();
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex MultiSpaceRegex();
 }

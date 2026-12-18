@@ -12,7 +12,7 @@
 
 ## Bu proje ne yapıyor?
 
-Borsa İstanbul'da işlem gören beş hisse (**THYAO, ASELS, GARAN, AKBNK, BIMAS**) ve **BIST 100** endeksi için
+Borsa İstanbul'da işlem gören 15 hisse (**THYAO, ASELS, GARAN, AKBNK, BIMAS, TUPRS, KCHOL, EREGL, SAHOL, SISE, FROTO, TCELL, YKBNK, ISCTR, PGSUS**) ve **BIST 100** endeksi için
 **ertesi işlem gününde fiyatın yükselip düşeceğini** tahmin eden bir masaüstü uygulamasıdır.
 
 Yalnızca geçmiş fiyat grafiklerine bakan modeller, piyasayı bir anda etkileyen ekonomik haberleri ve şirket
@@ -105,7 +105,7 @@ Uygulama ilk açıldığında veritabanı boştur:
 Haber etiketleri duygu modeliyle, tahmin kartı ve Model Karşılaştırma sayfası yön modelleriyle dolar:
 
 ```bash
-dotnet run --project src/BorsaTahmin.Trainer -- train-sentiment --data <etiketli-basliklar.csv>
+dotnet run --project src/BorsaTahmin.Trainer -- train-sentiment --data data/labels --out models
 ```
 
 ```bash
@@ -189,6 +189,8 @@ dotnet user-secrets set "<AyarAdı>" "<anahtar>" --project src/BorsaTahmin.App
 - **Haberler:** Finans RSS kaynakları (BloombergHT, Anadolu Ajansı, Investing) ve GDELT (açık veri). Haberlerin yalnızca **başlığı, tarihi, kaynağı ve bağlantısı** saklanır; haber metni ve sosyal medya verisi kullanılmaz (KVKK).
 - **Makro veriler:** TCMB EVDS (planlanıyor; ücretsiz API anahtarıyla).
 - Uygulama kişisel veri toplamaz ve hesap istemez. Ham veriler ve veritabanı dosyası depoya eklenmez.
+- **Etiketli başlıklar:** Duygu modelini eğitmek için ekibin elle etiketlediği başlıklar `data/labels/` altında tutulur
+  (yalnızca başlık metni ve etiket). Etiketleme kuralları aynı klasördeki [etiketleme rehberinde](data/labels/etiketleme-rehberi.md).
 
 ## Proje yapısı
 

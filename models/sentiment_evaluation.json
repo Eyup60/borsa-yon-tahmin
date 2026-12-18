@@ -1,0 +1,55 @@
+{
+  "EgitimZamani": "2026-12-18T08:20:00.605429Z",
+  "EgitimSayisi": 324,
+  "TestSayisi": 76,
+  "Dogruluk": 0.723684,
+  "MakroDogruluk": 0.69156,
+  "MakroF1": 0.691004,
+  "MakroAuc": 0.863425,
+  "LogLoss": 0.796253,
+  "Siniflar": [
+    "Negatif",
+    "N\u00F6tr",
+    "Pozitif"
+  ],
+  "SinifSonuclari": [
+    {
+      "Sinif": "Negatif",
+      "Destek": 20,
+      "Precision": 0.769231,
+      "Recall": 0.5,
+      "F1": 0.606061
+    },
+    {
+      "Sinif": "N\u00F6tr",
+      "Destek": 37,
+      "Precision": 0.794872,
+      "Recall": 0.837838,
+      "F1": 0.815789
+    },
+    {
+      "Sinif": "Pozitif",
+      "Destek": 19,
+      "Precision": 0.583333,
+      "Recall": 0.736842,
+      "F1": 0.651163
+    }
+  ],
+  "KarisiklikMatrisi": [
+    [
+      10,
+      5,
+      5
+    ],
+    [
+      1,
+      31,
+      5
+    ],
+    [
+      2,
+      3,
+      14
+    ]
+  ]
+}

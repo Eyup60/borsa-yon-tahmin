@@ -150,14 +150,26 @@ internal static class TestServices
     /// <param name="sentiment">Duygu modeli; verilmezse sahte servis (her başlığa "Nötr").</param>
     public static MainWindowViewModel CreateMainWindowViewModel(
         IMarketDataRepository repository, AppOptions options, INetworkStatus? network = null,
-        IDirectionPredictor? predictor = null, ISentimentService? sentiment = null)
+        IDirectionPredictor? predictor = null, ISentimentService? sentiment = null,
+        bool isAuthenticated = true)
     {
         predictor ??= new FakeDirectionPredictor();
         sentiment ??= new FakeSentimentService();
         var messenger = new WeakReferenceMessenger();
         var wrapped = Options.Create(options);
+        var settingsStore = CreateSettings();
+        var authService = new LocalAuthService(wrapped, NullLogger<LocalAuthService>.Instance);
+        var auth = new AuthViewModel(authService, settingsStore, NullLogger<AuthViewModel>.Instance);
+        if (isAuthenticated)
+        {
+            auth.IsAuthenticated = true;
+        }
 
-        var stockList = new StockListViewModel(messenger, repository, CreateSettings(), wrapped, NullLogger<StockListViewModel>.Instance);
+        var portfolioService = new LocalPortfolioService(wrapped, NullLogger<LocalPortfolioService>.Instance);
+        var profile = new ProfileViewModel(auth, authService, settingsStore, wrapped, NullLogger<ProfileViewModel>.Instance, portfolioService);
+
+        var stockList = new StockListViewModel(messenger, repository, settingsStore, wrapped, NullLogger<StockListViewModel>.Instance);
+        var portfolio = new PortfolioViewModel(messenger, auth, portfolioService, stockList, wrapped, NullLogger<PortfolioViewModel>.Instance);
         var chart = new ChartViewModel(messenger, repository, NullLogger<ChartViewModel>.Instance);
         var models = new ModelStore(new MLContext(seed: 42), wrapped, NullLogger<ModelStore>.Instance);
 
@@ -174,9 +186,9 @@ internal static class TestServices
         var news = new NewsSentimentViewModel(repository, sentiment, messenger, NullLogger<NewsSentimentViewModel>.Instance);
 
         var dataSources = new DataSourcesViewModel(
-            messenger, null!, null!, errors, wrapped, NullLogger<DataSourcesViewModel>.Instance);
+            messenger, null, null, null, errors, wrapped, NullLogger<DataSourcesViewModel>.Instance);
 
-        return new MainWindowViewModel(stockList, chart, prediction, news, dataSources, assistant, alerts, models, errors,
+        return new MainWindowViewModel(auth, profile, portfolio, stockList, chart, prediction, news, dataSources, assistant, alerts, models, errors,
             repository, messenger, wrapped, NullLogger<MainWindowViewModel>.Instance);
     }
 }

@@ -29,10 +29,16 @@ public static class DataServiceCollectionExtensions
         services.AddSingleton<SqliteMarketDataRepository>();
         services.AddSingleton<IMarketDataRepository>(sp => sp.GetRequiredService<SqliteMarketDataRepository>());
 
-        services.AddHttpClient<YahooPriceProvider>(client => client.Timeout = TimeSpan.FromSeconds(10));
-        services.AddHttpClient<RssNewsProvider>(client => client.Timeout = TimeSpan.FromSeconds(10));
-        services.AddHttpClient<GdeltNewsProvider>(client => client.Timeout = TimeSpan.FromSeconds(10));
-        services.AddHttpClient<KapNewsProvider>(client => client.Timeout = TimeSpan.FromSeconds(10));
+        services.AddTransient<HttpRetryHandler>();
+
+        services.AddHttpClient<YahooPriceProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .AddHttpMessageHandler<HttpRetryHandler>();
+        services.AddHttpClient<RssNewsProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .AddHttpMessageHandler<HttpRetryHandler>();
+        services.AddHttpClient<GdeltNewsProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .AddHttpMessageHandler<HttpRetryHandler>();
+        services.AddHttpClient<KapNewsProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .AddHttpMessageHandler<HttpRetryHandler>();
 
         services.AddSingleton<IPriceProvider>(sp => sp.GetRequiredService<YahooPriceProvider>());
         services.AddSingleton<INewsProvider>(sp => sp.GetRequiredService<RssNewsProvider>());
@@ -40,6 +46,7 @@ public static class DataServiceCollectionExtensions
         services.AddSingleton<INewsProvider>(sp => sp.GetRequiredService<KapNewsProvider>());
 
         services.AddSingleton<NewsArchiveImporter>();
+        services.AddSingleton<INewsArchiveImporter>(sp => sp.GetRequiredService<NewsArchiveImporter>());
         services.AddSingleton<DataSyncService>();
         services.AddSingleton<IDataSyncService>(sp => sp.GetRequiredService<DataSyncService>());
         return services;

@@ -1,0 +1,9 @@
+[
+  {
+    "ModelName": "Sentiment-SdcaMaxEnt",
+    "TrainedAt": "2026-12-18T08:20:00.605429Z",
+    "Accuracy": 0.6915599810336652,
+    "F1": 0.691004,
+    "Auc": 0.863425
+  }
+]

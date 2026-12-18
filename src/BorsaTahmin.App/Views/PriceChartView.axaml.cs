@@ -70,7 +70,7 @@ public partial class PriceChartView : UserControl
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ChartViewModel.Bars))
+        if (e.PropertyName is nameof(ChartViewModel.Bars) or nameof(ChartViewModel.Sentiments) or nameof(ChartViewModel.ShowSentimentAxis))
         {
             Redraw();
         }
@@ -117,9 +117,16 @@ public partial class PriceChartView : UserControl
     private void Redraw()
     {
         var bars = _viewModel?.Bars ?? [];
+        var sentiments = _viewModel?.Sentiments ?? [];
+        var showSentiment = _viewModel is { ShowSentimentAxis: true } && sentiments.Count > 0 && bars.Count > 0;
+
         PricePlot.Plot.Clear();
         VolumePlot.Plot.Clear();
         _hoverLine = null;
+
+        PricePlot.Plot.Axes.Left.IsVisible = showSentiment;
+        PricePlot.Plot.Layout.Fixed(showSentiment ? PricePaddingWithSentiment : PricePadding);
+        VolumePlot.Plot.Layout.Fixed(showSentiment ? VolumePaddingWithSentiment : VolumePadding);
 
         if (bars.Count > 0)
         {
@@ -133,6 +140,25 @@ public partial class PriceChartView : UserControl
 
             candles.Axes.YAxis = PricePlot.Plot.Axes.Right;
             PricePlot.Plot.Axes.AutoScale();
+
+            // UI-11: İkincil sol eksende günlük duygu skoru [-1, +1]
+            if (showSentiment)
+            {
+                PricePlot.Plot.Axes.Left.TickLabelStyle.ForeColor = ChartTheme.Sentiment;
+                var zeroLine = PricePlot.Plot.Add.HorizontalLine(0, 1, ChartTheme.SentimentZero, ScottPlot.LinePattern.Dotted);
+                zeroLine.Axes.YAxis = PricePlot.Plot.Axes.Left;
+
+                var orderedSentiments = sentiments.OrderBy(s => s.TradingDay).ToList();
+                var sx = orderedSentiments.Select(s => s.TradingDay.ToDateTime(TimeOnly.MinValue).ToOADate()).ToArray();
+                var sy = orderedSentiments.Select(s => Math.Clamp(s.Score, -1.0, 1.0)).ToArray();
+
+                var scatter = PricePlot.Plot.Add.Scatter(sx, sy, ChartTheme.Sentiment);
+                scatter.LineWidth = 1.8f;
+                scatter.MarkerSize = 4f;
+                scatter.Axes.YAxis = PricePlot.Plot.Axes.Left;
+
+                PricePlot.Plot.Axes.SetLimitsY(-1.05, 1.05, PricePlot.Plot.Axes.Left);
+            }
 
             // Farenin üzerinde olduğu günü gösteren dikey çizgi; başta gizli.
             _hoverLine = PricePlot.Plot.Add.VerticalLine(0, 1, ChartTheme.HoverLine, ScottPlot.LinePattern.Dashed);
@@ -163,6 +189,8 @@ public partial class PriceChartView : UserControl
     // Sol/sağ boşluklar iki grafikte aynı olmalı ki tarihler hizalansın.
     private static readonly ScottPlot.PixelPadding PricePadding = new(8, 64, 6, 8);
     private static readonly ScottPlot.PixelPadding VolumePadding = new(8, 64, 26, 4);
+    private static readonly ScottPlot.PixelPadding PricePaddingWithSentiment = new(46, 64, 6, 8);
+    private static readonly ScottPlot.PixelPadding VolumePaddingWithSentiment = new(46, 64, 26, 4);
 
     /// <summary>Grafik renkleri; App.axaml'daki koyu temayla aynı.</summary>
     private static class ChartTheme
@@ -172,6 +200,8 @@ public partial class PriceChartView : UserControl
         public static readonly ScottPlot.Color Label = ScottPlot.Color.FromHex("#8B8F9A");
         public static readonly ScottPlot.Color Rising = ScottPlot.Color.FromHex("#9EEADF");
         public static readonly ScottPlot.Color Falling = ScottPlot.Color.FromHex("#B9A3F7");
+        public static readonly ScottPlot.Color Sentiment = ScottPlot.Color.FromHex("#D9F99D");
+        public static readonly ScottPlot.Color SentimentZero = ScottPlot.Color.FromHex("#5C606B");
         public static readonly ScottPlot.Color Volume = ScottPlot.Color.FromHex("#3A3C44");
         public static readonly ScottPlot.Color HoverLine = ScottPlot.Color.FromHex("#6B6F7A");
 

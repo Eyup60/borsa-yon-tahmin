@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Notifications;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using BorsaTahmin.App.Services;
 using BorsaTahmin.App.ViewModels;
@@ -31,13 +32,39 @@ public partial class MainWindow : Window
         if (_viewModel is not null)
         {
             _viewModel.Alerts.AlertRaised -= OnAlert;
+            _viewModel.DataSources.PickArchiveFileAsync = null;
         }
 
         _viewModel = viewModel;
         if (_viewModel is not null)
         {
             _viewModel.Alerts.AlertRaised += OnAlert;
+            _viewModel.DataSources.PickArchiveFileAsync = PickArchiveFileAsync;
         }
+    }
+
+    private async Task<string?> PickArchiveFileAsync()
+    {
+        if (StorageProvider is null)
+        {
+            return null;
+        }
+
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Haber Arşivi Seç (CSV veya JSON)",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("Haber Arşivi (*.csv, *.json)")
+                {
+                    Patterns = ["*.csv", "*.json"]
+                },
+                FilePickerFileTypes.All
+            ]
+        });
+
+        return files.FirstOrDefault()?.TryGetLocalPath();
     }
 
     private void OnAlert(MarketAlert alert) => Dispatcher.UIThread.Post(() => _notifications.Show(new Notification(

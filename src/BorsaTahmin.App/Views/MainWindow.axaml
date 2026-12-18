@@ -9,7 +9,8 @@
         Width="1360" Height="860" MinWidth="1100" MinHeight="700"
         Background="{StaticResource BgBrush}">
 
-    <Grid ColumnDefinitions="250,*">
+    <Panel>
+        <Grid ColumnDefinitions="250,*" IsVisible="{Binding Auth.IsAuthenticated}">
 
         <!-- ===================== Sol menü: sayfalar ve hisse listesi (UI-02) ===================== -->
         <Border Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,0,1,0">
@@ -84,7 +85,56 @@
                             <TextBlock Text="Veri Kaynakları" VerticalAlignment="Center" />
                         </StackPanel>
                     </ListBoxItem>
+                    <ListBoxItem>
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <!-- Baş ve omuz: seçilince hafifçe yükselir -->
+                            <Canvas Classes="navicon profile">
+                                <Canvas.RenderTransform>
+                                    <TranslateTransform />
+                                </Canvas.RenderTransform>
+                                <Ellipse Canvas.Left="5" Canvas.Top="1" Width="6" Height="6" />
+                                <Rectangle Canvas.Left="2" Canvas.Top="8.5" Width="12" Height="6.5" RadiusX="3" RadiusY="3" />
+                            </Canvas>
+                            <TextBlock Text="Profil" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ListBoxItem>
+                    <ListBoxItem>
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <!-- Çanta / cüzdan: seçilince hafifçe büyür -->
+                            <Canvas Classes="navicon portfolio" RenderTransformOrigin="50%,50%">
+                                <Canvas.RenderTransform>
+                                    <ScaleTransform />
+                                </Canvas.RenderTransform>
+                                <Rectangle Canvas.Left="5" Canvas.Top="1" Width="6" Height="3.5" RadiusX="1" RadiusY="1" />
+                                <Rectangle Canvas.Left="1" Canvas.Top="4" Width="14" Height="10.5" RadiusX="2" RadiusY="2" />
+                            </Canvas>
+                            <TextBlock Text="Portföy" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ListBoxItem>
                 </ListBox>
+
+                <Border DockPanel.Dock="Bottom" Classes="inset" Margin="14,10,14,14" Padding="10,9"
+                        IsVisible="{Binding Auth.HasCurrentUser}">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                        <Border Width="30" Height="30" CornerRadius="15" Background="{StaticResource MintBrush}"
+                                VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Auth.AvatarInitials}" FontSize="11" FontWeight="Bold"
+                                       Foreground="#10231E" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <Button Grid.Column="1" Classes="icon" Command="{Binding OpenProfileCommand}"
+                                Padding="4,2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                ToolTip.Tip="Profil ekranını aç">
+                            <StackPanel Spacing="1">
+                                <TextBlock Text="{Binding Auth.SidebarUserTitle}" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Auth.CurrentUserEmail}" Classes="muted" FontSize="10"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Button>
+                        <Button Grid.Column="2" Classes="secondary" Content="Çıkış" Padding="8,4" FontSize="11"
+                                Command="{Binding Auth.LogoutCommand}" VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
 
                 <TextBlock DockPanel.Dock="Top" Classes="section" Text="HİSSELER" />
                 <ListBox Classes="stocks" ItemsSource="{Binding StockList.Stocks}" SelectedItem="{Binding StockList.SelectedStock}">
@@ -120,13 +170,38 @@
                     </StackPanel>
                 </Grid>
 
-                <!-- Başlık ve çevrimdışı uyarısı (UC-7) -->
-                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="28,24,28,16">
+                <!-- Başlık, çevrimdışı uyarısı (UC-7) ve üst çubuk veri güncelleme kontrolleri (UI-01) -->
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="28,24,28,14">
                     <TextBlock Text="{Binding PageTitle}" Classes="page-title" VerticalAlignment="Center" />
-                    <Border Grid.Column="1" Classes="offline" VerticalAlignment="Center" IsVisible="{Binding Errors.IsOffline}">
-                        <TextBlock Text="{Binding OfflineWarning}" />
-                    </Border>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <Border Classes="offline" VerticalAlignment="Center" IsVisible="{Binding Errors.IsOffline}">
+                            <TextBlock Text="{Binding OfflineWarning}" />
+                        </Border>
+                        <TextBlock Text="{Binding DataSources.LastUpdatedText}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                        <Button Classes="accent" Content="Verileri Güncelle"
+                                Command="{Binding DataSources.SyncAllCommand}"
+                                IsVisible="{Binding !DataSources.IsSyncing}"
+                                VerticalAlignment="Center" />
+                        <Button Classes="secondary" Content="İptal"
+                                Command="{Binding DataSources.CancelSyncCommand}"
+                                IsVisible="{Binding DataSources.IsSyncing}"
+                                VerticalAlignment="Center" />
+                    </StackPanel>
                 </Grid>
+
+                <!-- İlerleme şeridi (UI-01): adım adı, yüzde, ilerleme çubuğu ve İptal düğmesi -->
+                <Border DockPanel.Dock="Top" Classes="inset" Margin="28,0,28,12" Padding="14,10" IsVisible="{Binding DataSources.IsSyncing}">
+                    <StackPanel Spacing="6">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+                            <TextBlock Text="{Binding DataSources.ProgressStep}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding DataSources.ProgressPercentText}" FontSize="12" FontWeight="Bold"
+                                       Foreground="{StaticResource MintBrush}" VerticalAlignment="Center" />
+                            <Button Grid.Column="2" Classes="secondary" Content="İptal" Padding="10,3" FontSize="12"
+                                    Command="{Binding DataSources.CancelSyncCommand}" VerticalAlignment="Center" />
+                        </Grid>
+                        <ProgressBar Minimum="0" Maximum="100" Value="{Binding DataSources.ProgressPercent}" Height="5" />
+                    </StackPanel>
+                </Border>
 
                 <!-- Hata şeridi (ALT-04, UI-10): uygulama kapanmaz, ayrıntı günlüğe yazılır -->
                 <Border DockPanel.Dock="Top" Classes="error-strip" Margin="28,0,28,14" IsVisible="{Binding Errors.HasMessage}">
@@ -143,15 +218,19 @@
 
                         <!-- Üst şerit: hisseler, son kapanış, değişim ve son 30 günün mini grafiği -->
                         <Border Classes="card" Padding="6">
-                            <ListBox Classes="ticker" ItemsSource="{Binding StockList.Stocks}" SelectedItem="{Binding StockList.SelectedStock}">
+                            <ListBox Classes="ticker"
+                                     ItemsSource="{Binding StockList.Stocks}"
+                                     SelectedItem="{Binding StockList.SelectedStock}"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                     ScrollViewer.VerticalScrollBarVisibility="Disabled">
                                 <ListBox.ItemsPanel>
                                     <ItemsPanelTemplate>
-                                        <UniformGrid Rows="1" />
+                                        <StackPanel Orientation="Horizontal" Spacing="4" />
                                     </ItemsPanelTemplate>
                                 </ListBox.ItemsPanel>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate x:DataType="vm:StockItemViewModel">
-                                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="4">
+                                        <Grid MinWidth="156" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="4">
                                             <TextBlock Text="{Binding Symbol}" FontWeight="Bold" FontSize="13" />
                                             <TextBlock Grid.Column="1" Text="{Binding ChangeText}" FontSize="11" HorizontalAlignment="Right"
                                                        Classes.up="{Binding IsUp}" Classes.down="{Binding IsDown}" />
@@ -369,6 +448,9 @@
                                     </StackPanel>
                                 </Border>
 
+                                <!-- Tahmin geçmişi grafiği ve tablosu (UI-12) -->
+                                <views:PredictionHistoryChartView DataContext="{Binding Prediction}" />
+
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <TextBlock Text="Son eğitim:" Classes="muted" FontSize="12" />
                                     <TextBlock Text="{Binding Prediction.TrainedAtText}" FontSize="12" FontWeight="SemiBold" />
@@ -381,59 +463,85 @@
 
                     <!-- Veri Kaynakları (UI-01, UI-08 · Alperen) -->
                     <Border Classes="card" Padding="28,24">
-                        <StackPanel Spacing="18" MaxWidth="820" HorizontalAlignment="Left">
-                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                                <StackPanel Spacing="4">
-                                    <TextBlock Text="Veri Kaynakları ve Senkronizasyon" Classes="card-title" FontSize="18" />
-                                    <TextBlock Text="Yahoo Finance günlük BIST OHLCV fiyatları, Finans RSS ve GDELT haber başlıkları"
-                                               Classes="muted" FontSize="12" />
-                                </StackPanel>
-                                <Button Grid.Column="1" Classes="accent" Content="Verileri Güncelle"
-                                        Command="{Binding DataSources.SyncAllCommand}" VerticalAlignment="Center" />
-                            </Grid>
+                        <ScrollViewer>
+                            <StackPanel Spacing="18" MaxWidth="820" HorizontalAlignment="Left">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Veri Kaynakları ve Senkronizasyon" Classes="card-title" FontSize="18" />
+                                        <TextBlock Text="Yahoo Finance günlük BIST OHLCV fiyatları, Finans RSS, KAP ve GDELT haber başlıkları"
+                                                   Classes="muted" FontSize="12" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <Button Classes="secondary" Content="Arşiv İçe Aktar"
+                                                Command="{Binding DataSources.ImportArchiveCommand}" VerticalAlignment="Center" />
+                                        <Button Classes="accent" Content="Verileri Güncelle"
+                                                Command="{Binding DataSources.SyncAllCommand}"
+                                                IsVisible="{Binding !DataSources.IsSyncing}" VerticalAlignment="Center" />
+                                        <Button Classes="secondary" Content="İptal"
+                                                Command="{Binding DataSources.CancelSyncCommand}"
+                                                IsVisible="{Binding DataSources.IsSyncing}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Grid>
 
-                            <ProgressBar IsIndeterminate="True" IsVisible="{Binding DataSources.IsSyncing}" MinHeight="3" />
-
-                            <Border Classes="inset" Padding="14,10">
-                                <StackPanel Spacing="4">
-                                    <TextBlock Text="{Binding DataSources.StatusMessage}" FontSize="13" FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding DataSources.LastSummaryText}" Classes="muted" FontSize="12" />
-                                </StackPanel>
-                            </Border>
-
-                            <Border Classes="inset" Padding="20,14">
-                                <StackPanel Spacing="10">
-                                    <Grid ColumnDefinitions="2*,1.5*,1*,1.5*">
-                                        <TextBlock Text="Kaynak" Classes="muted" FontWeight="SemiBold" />
-                                        <TextBlock Grid.Column="1" Text="Son Başarılı Çekim" Classes="muted" FontWeight="SemiBold" />
-                                        <TextBlock Grid.Column="2" Text="Kayıt" Classes="muted" FontWeight="SemiBold" HorizontalAlignment="Right" />
-                                        <TextBlock Grid.Column="3" Text="Durum" Classes="muted" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                <StackPanel Spacing="6" IsVisible="{Binding DataSources.IsSyncing}">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="{Binding DataSources.ProgressStep}" FontSize="12" FontWeight="SemiBold" />
+                                        <TextBlock Grid.Column="1" Text="{Binding DataSources.ProgressPercentText}" FontSize="12" FontWeight="Bold"
+                                                   Foreground="{StaticResource MintBrush}" />
                                     </Grid>
-
-                                    <ItemsControl ItemsSource="{Binding DataSources.Sources}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:DataSourceStatusItemViewModel">
-                                                <Border BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,10">
-                                                    <Grid ColumnDefinitions="2*,1.5*,1*,1.5*">
-                                                        <TextBlock Text="{Binding Source}" FontWeight="SemiBold" />
-                                                        <TextBlock Grid.Column="1" Text="{Binding LastSuccessText}" Classes="muted" />
-                                                        <TextBlock Grid.Column="2" Text="{Binding RecordCountText}" HorizontalAlignment="Right" />
-                                                        <TextBlock Grid.Column="3" Text="{Binding StateText}" HorizontalAlignment="Right"
-                                                                   Classes.down="{Binding HasError}" TextTrimming="CharacterEllipsis" />
-                                                    </Grid>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding DataSources.ProgressPercent}" Height="5" />
                                 </StackPanel>
-                            </Border>
 
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <TextBlock Text="Yerel SQLite Veritabanı:" Classes="muted" FontSize="12" />
-                                <TextBlock Text="{Binding DataSources.DatabasePathText}" Classes="muted" FontSize="12" />
+                                <Border Classes="inset" Padding="14,10">
+                                    <StackPanel Spacing="4">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                            <TextBlock Text="{Binding DataSources.StatusMessage}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Grid.Column="1" Text="{Binding DataSources.LastUpdatedText}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                                        </Grid>
+                                        <TextBlock Text="{Binding DataSources.LastSummaryText}" Classes="muted" FontSize="12" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Classes="inset" Padding="20,14">
+                                    <StackPanel Spacing="10">
+                                        <Grid ColumnDefinitions="2*,1.5*,1*,1.5*">
+                                            <TextBlock Text="Kaynak" Classes="muted" FontWeight="SemiBold" />
+                                            <TextBlock Grid.Column="1" Text="Son Başarılı Çekim" Classes="muted" FontWeight="SemiBold" />
+                                            <TextBlock Grid.Column="2" Text="Kayıt" Classes="muted" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                            <TextBlock Grid.Column="3" Text="Durum" Classes="muted" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                        </Grid>
+
+                                        <ItemsControl ItemsSource="{Binding DataSources.Sources}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:DataSourceStatusItemViewModel">
+                                                    <Border BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,10">
+                                                        <Grid ColumnDefinitions="2*,1.5*,1*,1.5*">
+                                                            <TextBlock Text="{Binding Source}" FontWeight="SemiBold" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding LastSuccessText}" Classes="muted" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding RecordCountText}" HorizontalAlignment="Right" />
+                                                            <TextBlock Grid.Column="3" Text="{Binding StateText}" HorizontalAlignment="Right"
+                                                                       Classes.down="{Binding HasError}" TextTrimming="CharacterEllipsis" />
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="Yerel SQLite Veritabanı:" Classes="muted" FontSize="12" />
+                                    <TextBlock Text="{Binding DataSources.DatabasePathText}" Classes="muted" FontSize="12" />
+                                </StackPanel>
                             </StackPanel>
-                        </StackPanel>
+                        </ScrollViewer>
                     </Border>
+
+                    <!-- Profil (giriş sonrası kullanıcı profili ve güvenlik) -->
+                    <views:ProfileView DataContext="{Binding Profile}" />
+
+                    <!-- Portföy (simülasyon alım–satım ve pozisyon takibi) -->
+                    <views:PortfolioView DataContext="{Binding Portfolio}" />
 
                 </Carousel>
             </DockPanel>
@@ -451,5 +559,10 @@
                 </Panel>
             </StackPanel>
         </Grid>
-    </Grid>
+        </Grid>
+
+        <Panel IsVisible="{Binding !Auth.IsAuthenticated}">
+            <views:AuthView DataContext="{Binding Auth}" />
+        </Panel>
+    </Panel>
 </Window>

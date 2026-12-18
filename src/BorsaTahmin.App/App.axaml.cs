@@ -28,6 +28,7 @@ public partial class App : Application
             var window = new MainWindow { DataContext = viewModel };
             window.Opened += async (_, _) =>
             {
+                await AppHost.InitializeDatabaseAsync(_host);
                 await viewModel.InitializeAsync();
                 StartAutoRefresh(viewModel);
             };

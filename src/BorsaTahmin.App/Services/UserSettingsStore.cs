@@ -10,6 +10,9 @@ public sealed class UserSettings
 {
     /// <summary>Uygulama bir sonraki açılışta bu hisseyle başlar (UI-02).</summary>
     public string? LastSymbol { get; set; }
+
+    /// <summary>"Oturumu açık tut" seçildiyse hatırlanan e-posta adresi.</summary>
+    public string? RememberedEmail { get; set; }
 }
 
 public interface IUserSettingsStore

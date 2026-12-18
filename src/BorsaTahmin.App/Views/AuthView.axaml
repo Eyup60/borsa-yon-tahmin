@@ -1,0 +1,158 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BorsaTahmin.App.ViewModels"
+             x:Class="BorsaTahmin.App.Views.AuthView"
+             x:DataType="vm:AuthViewModel">
+
+    <Border Background="{StaticResource BgBrush}" Padding="24">
+        <Grid RowDefinitions="*,Auto">
+
+        <!-- Ortalanmış iki sütunlu Giriş / Kayıt kartı -->
+        <Border Classes="card" Width="860" HorizontalAlignment="Center" VerticalAlignment="Center"
+                BoxShadow="0 20 50 0 #80000000" ClipToBounds="True">
+            <Grid ColumnDefinitions="350,*">
+
+                <!-- Sol sütun: marka ve proje özeti -->
+                <Border Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource CardBorderBrush}"
+                        BorderThickness="0,0,1,0" Padding="30,32">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Bottom" Text="İleri Programlama · Grup 11"
+                                   Foreground="{StaticResource FaintBrush}" FontSize="11" />
+
+                        <StackPanel Spacing="22">
+                            <StackPanel Spacing="8">
+                                <TextBlock FontSize="26" FontWeight="Bold">
+                                    <Run Text="Borsa Yön" Foreground="{StaticResource MintBrush}" />
+                                    <Run Text="Tahmin" Foreground="{StaticResource LimeBrush}" />
+                                </TextBlock>
+                                <TextBlock Text="Finansal haber duygu analizi ve zaman serisiyle BIST yön tahmini"
+                                           Classes="muted" FontSize="13" TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <StackPanel Spacing="10">
+                                <Border Classes="inset" Padding="14,12">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                        <Ellipse Width="8" Height="8" Fill="{StaticResource MintBrush}" VerticalAlignment="Top" Margin="0,5,0,0" />
+                                        <StackPanel Grid.Column="1" Spacing="2">
+                                            <TextBlock Text="Günlük Fiyat &amp; Mum Grafikleri" FontSize="13" FontWeight="SemiBold" />
+                                            <TextBlock Text="THYAO, ASELS, GARAN, AKBNK, BIMAS ve BIST 100"
+                                                       Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                                <Border Classes="inset" Padding="14,12">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                        <Ellipse Width="8" Height="8" Fill="{StaticResource LimeBrush}" VerticalAlignment="Top" Margin="0,5,0,0" />
+                                        <StackPanel Grid.Column="1" Spacing="2">
+                                            <TextBlock Text="Türkçe Haber Duygu Analizi" FontSize="13" FontWeight="SemiBold" />
+                                            <TextBlock Text="Finans RSS, KAP ve GDELT başlıkları"
+                                                       Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                                <Border Classes="inset" Padding="14,12">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                        <Ellipse Width="8" Height="8" Fill="{StaticResource UpBrush}" VerticalAlignment="Top" Margin="0,5,0,0" />
+                                        <StackPanel Grid.Column="1" Spacing="2">
+                                            <TextBlock Text="Yerel ve Güvenli Hesap" FontSize="13" FontWeight="SemiBold" />
+                                            <TextBlock Text="Şifreler yalnızca bu bilgisayarda PBKDF2 özetle saklanır"
+                                                       Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <!-- Sağ sütun: Giriş Yap / Kayıt Ol formu -->
+                <StackPanel Grid.Column="1" Margin="36,32" Spacing="16" VerticalAlignment="Center">
+
+                    <!-- Sekme geçişi -->
+                    <Border Classes="inset" Padding="4">
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="4">
+                            <Button Classes="auth-tab" Classes.active="{Binding IsLoginMode}"
+                                    Content="Giriş Yap" Command="{Binding SelectLoginModeCommand}" />
+                            <Button Grid.Column="1" Classes="auth-tab" Classes.active="{Binding IsRegisterMode}"
+                                    Content="Kayıt Ol" Command="{Binding SelectRegisterModeCommand}" />
+                        </Grid>
+                    </Border>
+
+                    <!-- Başlık ve alt açıklama -->
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding HeadingText}" FontSize="22" FontWeight="Bold" />
+                        <TextBlock Text="{Binding SubtitleText}" Classes="muted" FontSize="13" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <!-- E-posta -->
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="E-posta" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
+                        <TextBox Classes="auth-input" Text="{Binding Email}" PlaceholderText="ornek@eposta.com">
+                            <TextBox.KeyBindings>
+                                <KeyBinding Gesture="Enter" Command="{Binding SubmitCommand}" />
+                            </TextBox.KeyBindings>
+                        </TextBox>
+                    </StackPanel>
+
+                    <!-- Şifre -->
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Şifre" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBox Classes="auth-input" Text="{Binding Password}"
+                                     PasswordChar="{Binding PasswordMaskChar}"
+                                     PlaceholderText="En az 6 karakter">
+                                <TextBox.KeyBindings>
+                                    <KeyBinding Gesture="Enter" Command="{Binding SubmitCommand}" />
+                                </TextBox.KeyBindings>
+                            </TextBox>
+                            <Button Grid.Column="1" Classes="secondary" Content="{Binding PasswordToggleText}"
+                                    Command="{Binding ToggleShowPasswordCommand}" MinWidth="68"
+                                    HorizontalContentAlignment="Center" VerticalAlignment="Stretch" />
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- Şifre Tekrar (Kayıt Ol modunda) -->
+                    <StackPanel Spacing="6" IsVisible="{Binding IsRegisterMode}">
+                        <TextBlock Text="Şifre Tekrar" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
+                        <TextBox Classes="auth-input" Text="{Binding ConfirmPassword}"
+                                 PasswordChar="{Binding PasswordMaskChar}"
+                                 PlaceholderText="Şifrenizi tekrar girin">
+                            <TextBox.KeyBindings>
+                                <KeyBinding Gesture="Enter" Command="{Binding SubmitCommand}" />
+                            </TextBox.KeyBindings>
+                        </TextBox>
+                    </StackPanel>
+
+                    <!-- Oturumu açık tut (Giriş Yap modunda) -->
+                    <CheckBox IsVisible="{Binding IsLoginMode}" IsChecked="{Binding RememberMe}"
+                              Content="Oturumu açık tut" Foreground="{StaticResource MutedBrush}" FontSize="12" />
+
+                    <!-- Hata / bilgi geri bildirimi -->
+                    <Border Classes="auth-feedback" Classes.error="{Binding IsError}" IsVisible="{Binding HasFeedback}">
+                        <TextBlock Text="{Binding FeedbackMessage}" />
+                    </Border>
+
+                    <!-- Ana gönderim düğmesi -->
+                    <Button Classes="accent" Content="{Binding SubmitButtonText}"
+                            Command="{Binding SubmitCommand}"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            Height="40" FontSize="14" />
+
+                    <!-- Alt mod değiştirme bağlantısı -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4" Margin="0,2,0,0">
+                        <TextBlock Text="{Binding SwitchPromptText}" Classes="muted" FontSize="13" VerticalAlignment="Center" />
+                        <Button Classes="link" Content="{Binding SwitchActionText}"
+                                Command="{Binding ToggleModeCommand}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Alt sorumluluk reddi -->
+        <TextBlock Grid.Row="1" Text="{Binding Disclaimer}" Foreground="#E8A3A3"
+                   FontSize="12" HorizontalAlignment="Center" Margin="0,8,0,0" />
+        </Grid>
+    </Border>
+</UserControl>

@@ -25,7 +25,11 @@ public sealed class AyarlarTests
         Assert.Equal(new TimeOnly(18, 0), options.NewsCutoffTime);
         Assert.Equal(3, options.RssFeeds.Count);
         Assert.All(options.RssFeeds, f => Assert.StartsWith("https://", f.Url));
-        Assert.Equal(6, options.Stocks.Count);
+        Assert.Equal(16, options.Stocks.Count);
+        Assert.Contains(options.Stocks, s => s.Symbol == "TUPRS");
+        Assert.Contains(options.Stocks, s => s.Symbol == "KCHOL");
+        Assert.Contains(options.Stocks, s => s.Symbol == "PGSUS");
+        Assert.Contains(options.Stocks, s => s.Symbol == "XU100" && s.IsIndex);
     }
 
     /// <summary>Ayarlar değiştirilebilir: farklı kesim saati ve model klasörü okunur.</summary>

@@ -27,6 +27,15 @@ public sealed partial class ChartViewModel(
     private IReadOnlyList<PriceBar> _bars = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSentimentOverlay))]
+    private IReadOnlyList<DailySentiment> _sentiments = [];
+
+    [ObservableProperty]
+    private bool _showSentimentAxis = true;
+
+    public bool HasSentimentOverlay => Sentiments.Count > 0;
+
+    [ObservableProperty]
     private string _selectedRange = "6A";
 
     [ObservableProperty]
@@ -78,13 +87,16 @@ public sealed partial class ChartViewModel(
         IsLoading = true;
         try
         {
-            Bars = await repository.GetPricesAsync(symbol, RangeStart(SelectedRange, DateTime.Today), ct);
+            var from = RangeStart(SelectedRange, DateTime.Today);
+            Bars = await repository.GetPricesAsync(symbol, from, ct);
+            Sentiments = await repository.GetDailySentimentsAsync(symbol, from, ct);
             ErrorMessage = null;
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Fiyatlar yüklenemedi: {Symbol}", symbol);
             Bars = [];
+            Sentiments = [];
             ErrorMessage = "Fiyatlar yüklenemedi.";
         }
         finally
@@ -100,7 +112,16 @@ public sealed partial class ChartViewModel(
     public PriceBar? UpdateHover(DateTime? pointerDate)
     {
         var bar = pointerDate is { } date ? FindNearestBar(Bars, DateOnly.FromDateTime(date)) : null;
-        HoverText = bar is null ? null : FormatBar(bar);
+        if (bar is null)
+        {
+            HoverText = null;
+            return null;
+        }
+
+        var sentiment = Sentiments.FirstOrDefault(s => s.TradingDay == bar.Date);
+        HoverText = sentiment is null
+            ? FormatBar(bar)
+            : string.Create(Turkish, $"{FormatBar(bar)} · Duygu {sentiment.Score:+0.00;-0.00;0.00} ({sentiment.NewsCount} haber)");
         return bar;
     }
 

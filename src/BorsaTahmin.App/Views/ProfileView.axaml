@@ -1,0 +1,146 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BorsaTahmin.App.ViewModels"
+             x:Class="BorsaTahmin.App.Views.ProfileView"
+             x:DataType="vm:ProfileViewModel">
+
+    <Border Classes="card" Padding="28,24">
+        <ScrollViewer>
+            <StackPanel Spacing="18" MaxWidth="860" HorizontalAlignment="Left">
+
+                <!-- Bölüm 1: Profil Özet Kartı -->
+                <Border Classes="inset" Padding="20,18">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+                        <Border Width="54" Height="54" CornerRadius="27" Background="{StaticResource MintBrush}"
+                                VerticalAlignment="Center">
+                            <TextBlock Text="{Binding AvatarInitials}" FontSize="18" FontWeight="Bold"
+                                       Foreground="#10231E" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+
+                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock Text="{Binding HeaderName}" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" />
+                                <Border Classes="badge pozitif" VerticalAlignment="Center">
+                                    <TextBlock Text="Oturum Açık" />
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Text="{Binding Email}" Classes="muted" FontSize="13" />
+                            <TextBlock Classes="muted" FontSize="12">
+                                <Run Text="Kayıt: " />
+                                <Run Text="{Binding CreatedAtText}" />
+                                <Run Text=" · Son giriş: " />
+                                <Run Text="{Binding LastLoginAtText}" />
+                            </TextBlock>
+                        </StackPanel>
+
+                        <Button Grid.Column="2" Classes="secondary" Content="Oturumu Kapat"
+                                Command="{Binding LogoutCommand}" VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
+
+                <!-- Bölüm 2: İki Sütunlu Kartlar -->
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+
+                    <!-- Sol Kart: Profil Bilgileri -->
+                    <Border Classes="inset" Padding="20,18">
+                        <StackPanel Spacing="14">
+                            <TextBlock Text="Profil Bilgileri" FontSize="15" FontWeight="SemiBold" />
+
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Ad Soyad" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
+                                <TextBox Classes="auth-input" Text="{Binding DisplayName}" PlaceholderText="Ör. Eyüp Sansar" />
+                            </StackPanel>
+
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Yatırımcı Notu" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
+                                <TextBox Classes="auth-input" Text="{Binding Note}" PlaceholderText="Ör. BIST 30 hisseleri ve haber takibi" />
+                            </StackPanel>
+
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Varsayılan Hisse" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
+                                <ComboBox Classes="auth-select" ItemsSource="{Binding AvailableSymbols}"
+                                          SelectedItem="{Binding FavoriteSymbol}" HorizontalAlignment="Stretch" />
+                            </StackPanel>
+
+                            <CheckBox IsChecked="{Binding RememberMe}" Content="Oturumu açık tut"
+                                      Foreground="{StaticResource MutedBrush}" FontSize="12" />
+
+                            <Border Classes="auth-feedback" Classes.error="{Binding IsProfileError}"
+                                    IsVisible="{Binding HasProfileFeedback}">
+                                <TextBlock Text="{Binding ProfileFeedbackMessage}" />
+                            </Border>
+
+                            <Button Classes="accent" Content="Bilgileri Kaydet"
+                                    Command="{Binding SaveProfileCommand}" HorizontalAlignment="Left" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Sağ Kart: Güvenlik ve Şifre -->
+                    <Border Grid.Column="1" Classes="inset" Padding="20,18">
+                        <StackPanel Spacing="14">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="Şifre Değiştir" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <Button Grid.Column="1" Classes="secondary" Content="{Binding PasswordToggleText}"
+                                        Command="{Binding ToggleShowPasswordsCommand}" FontSize="11" Padding="10,4" />
+                            </Grid>
+
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Mevcut Şifre" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
+                                <TextBox Classes="auth-input" Text="{Binding CurrentPassword}"
+                                         PasswordChar="{Binding PasswordMaskChar}"
+                                         PlaceholderText="Mevcut şifreniz" />
+                            </StackPanel>
+
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Yeni Şifre" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
+                                <TextBox Classes="auth-input" Text="{Binding NewPassword}"
+                                         PasswordChar="{Binding PasswordMaskChar}"
+                                         PlaceholderText="En az 6 karakter" />
+                            </StackPanel>
+
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Yeni Şifre Tekrar" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
+                                <TextBox Classes="auth-input" Text="{Binding ConfirmNewPassword}"
+                                         PasswordChar="{Binding PasswordMaskChar}"
+                                         PlaceholderText="Yeni şifrenizi tekrar girin" />
+                            </StackPanel>
+
+                            <Border Classes="auth-feedback" Classes.error="{Binding IsPasswordError}"
+                                    IsVisible="{Binding HasPasswordFeedback}">
+                                <TextBlock Text="{Binding PasswordFeedbackMessage}" />
+                            </Border>
+
+                            <Button Classes="accent" Content="Şifreyi Güncelle"
+                                    Command="{Binding ChangePasswordCommand}" HorizontalAlignment="Left" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Bölüm 3: Hesap Yönetimi -->
+                <Border Classes="inset" Padding="16,14">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                        <StackPanel Spacing="3" VerticalAlignment="Center">
+                            <TextBlock Text="Yerel Hesap Dosyası" FontSize="12" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding UsersFilePathText}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+
+                        <Panel Grid.Column="1" VerticalAlignment="Center">
+                            <Button Classes="danger-outline" Content="Hesabı Sil"
+                                    Command="{Binding RequestDeleteAccountCommand}"
+                                    IsVisible="{Binding !IsDeleteConfirming}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsDeleteConfirming}">
+                                <TextBlock Text="Emin misiniz?" Foreground="{StaticResource DownBrush}"
+                                           FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <Button Classes="danger-outline" Content="Silmeyi Onayla"
+                                        Command="{Binding ConfirmDeleteAccountCommand}" />
+                                <Button Classes="secondary" Content="Vazgeç"
+                                        Command="{Binding CancelDeleteAccountCommand}" />
+                            </StackPanel>
+                        </Panel>
+                    </Grid>
+                </Border>
+
+            </StackPanel>
+        </ScrollViewer>
+    </Border>
+</UserControl>

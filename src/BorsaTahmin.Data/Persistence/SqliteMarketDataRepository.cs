@@ -1,3 +1,4 @@
+using System.Data;
 using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Entities;
 using BorsaTahmin.Core.Models;
@@ -11,6 +12,9 @@ public sealed class SqliteMarketDataRepository(
     IDbContextFactory<BorsaDbContext> dbFactory,
     IOptions<AppOptions> options) : IMarketDataRepository
 {
+    private const string InitialMigrationId = "20261218075500_InitialCreate";
+    private const string EfProductVersion = "10.0.14";
+
     public async Task EnsureInitializedAsync(CancellationToken ct = default)
     {
         var dbPath = options.Value.ResolveDatabasePath();
@@ -21,7 +25,8 @@ public sealed class SqliteMarketDataRepository(
         }
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        await db.Database.EnsureCreatedAsync(ct);
+        await EnsureLegacyMigrationHistoryAsync(db, ct);
+        await db.Database.MigrateAsync(ct);
 
         foreach (var stockOpt in options.Value.Stocks)
         {
@@ -46,6 +51,70 @@ public sealed class SqliteMarketDataRepository(
         }
 
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Daha önce EnsureCreated ile oluşturulmuş eski bir veritabanı varsa ilk migration'ı geçmişe işleyerek
+    /// MigrateAsync'in "table already exists" hatası vermesini önler.
+    /// </summary>
+    private static async Task EnsureLegacyMigrationHistoryAsync(BorsaDbContext db, CancellationToken ct)
+    {
+        var conn = db.Database.GetDbConnection();
+        var shouldClose = conn.State != ConnectionState.Open;
+        if (shouldClose)
+        {
+            await conn.OpenAsync(ct);
+        }
+
+        try
+        {
+            static async Task<bool> TableExistsAsync(System.Data.Common.DbConnection connection, string tableName, CancellationToken token)
+            {
+                await using var cmd = connection.CreateCommand();
+                cmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = $name LIMIT 1;";
+                var p = cmd.CreateParameter();
+                p.ParameterName = "$name";
+                p.Value = tableName;
+                cmd.Parameters.Add(p);
+                return await cmd.ExecuteScalarAsync(token) is not null;
+            }
+
+            if (await TableExistsAsync(conn, "__EFMigrationsHistory", ct))
+            {
+                return;
+            }
+
+            if (!await TableExistsAsync(conn, "Stocks", ct))
+            {
+                return;
+            }
+
+            await using var createCmd = conn.CreateCommand();
+            createCmd.CommandText = """
+                CREATE TABLE IF NOT EXISTS "__EFMigrationsHistory" (
+                    "MigrationId" TEXT NOT NULL CONSTRAINT "PK___EFMigrationsHistory" PRIMARY KEY,
+                    "ProductVersion" TEXT NOT NULL
+                );
+                INSERT OR IGNORE INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+                VALUES ($id, $version);
+                """;
+            var idParam = createCmd.CreateParameter();
+            idParam.ParameterName = "$id";
+            idParam.Value = InitialMigrationId;
+            createCmd.Parameters.Add(idParam);
+            var verParam = createCmd.CreateParameter();
+            verParam.ParameterName = "$version";
+            verParam.Value = EfProductVersion;
+            createCmd.Parameters.Add(verParam);
+            await createCmd.ExecuteNonQueryAsync(ct);
+        }
+        finally
+        {
+            if (shouldClose && conn.State == ConnectionState.Open)
+            {
+                await conn.CloseAsync();
+            }
+        }
     }
 
     public async Task<IReadOnlyList<PriceBar>> GetPricesAsync(string symbol, DateOnly from, CancellationToken ct = default)

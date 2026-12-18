@@ -232,7 +232,7 @@
     ]
   },
   "HisseNedir": {
-    "cevap": "Hisse senedi (pay), bir şirketin sermayesindeki ortaklık payıdır. Borsa İstanbul'da her hisse beş harfli bir kodla işlem görür; ör. THYAO Türk Hava Yolları, ASELS Aselsan. Bu uygulama THYAO, ASELS, GARAN, AKBNK, BIMAS hisselerini ve BIST 100 endeksini takip eder.",
+    "cevap": "Hisse senedi (pay), bir şirketin sermayesindeki ortaklık payıdır. Borsa İstanbul'da her hisse beş harfli bir kodla işlem görür; ör. THYAO Türk Hava Yolları, ASELS Aselsan, TUPRS Tüpraş. Bu uygulama BIST 30'dan 15 hisseyi (THYAO, ASELS, GARAN, AKBNK, BIMAS, TUPRS, KCHOL, EREGL, SAHOL, SISE, FROTO, TCELL, YKBNK, ISCTR, PGSUS) ve BIST 100 endeksini takip eder.",
     "ornekler": [
       "hisse senedi nedir",
       "hisse ne demek",

@@ -1,0 +1,69 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BorsaTahmin.App.ViewModels"
+             xmlns:sp="using:ScottPlot.Avalonia"
+             x:Class="BorsaTahmin.App.Views.PredictionHistoryChartView"
+             x:DataType="vm:PredictionPanelViewModel">
+
+    <!-- Tahmin Geçmişi Grafiği ve Tablosu (UI-12) -->
+    <Border Classes="inset" Padding="20,14">
+        <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <TextBlock Text="Tahmin Geçmişi (UI-12)" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding HistorySummaryText}" FontSize="12" FontWeight="SemiBold"
+                           Foreground="{StaticResource MintBrush}" VerticalAlignment="Center" />
+            </Grid>
+
+            <TextBlock IsVisible="{Binding !HasPredictionHistory}" Classes="muted" FontSize="12" TextWrapping="Wrap"
+                       Text="Yön tahmini üretildikçe tahmin edilen yön/olasılık ve gerçekleşen piyasa yönü bu grafikte karşılaştırılır." />
+
+            <StackPanel Spacing="12" IsVisible="{Binding HasPredictionHistory}">
+                <sp:AvaPlot x:Name="HistoryPlot" Height="170" />
+
+                <!-- Renk açıklaması -->
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Ellipse Width="8" Height="8" Fill="{StaticResource UpBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="İsabet" Classes="muted" FontSize="11" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Ellipse Width="8" Height="8" Fill="{StaticResource DownBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="Hata" Classes="muted" FontSize="11" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Ellipse Width="8" Height="8" Fill="{StaticResource MintBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="Kapanış bekleniyor" Classes="muted" FontSize="11" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Son tahminler tablosu -->
+                <Grid ColumnDefinitions="1.1*,1*,0.8*,1*,0.8*">
+                    <TextBlock Text="Tarih" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+                    <TextBlock Grid.Column="1" Text="Tahmin (Model B)" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+                    <TextBlock Grid.Column="2" Text="Olasılık" Classes="muted" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                    <TextBlock Grid.Column="3" Text="Gerçekleşen" Classes="muted" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                    <TextBlock Grid.Column="4" Text="Sonuç" Classes="muted" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                </Grid>
+
+                <ItemsControl ItemsSource="{Binding PredictionHistory}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PredictionHistoryItemViewModel">
+                            <Border BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,6">
+                                <Grid ColumnDefinitions="1.1*,1*,0.8*,1*,0.8*">
+                                    <TextBlock Text="{Binding DateText}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding PredictedText}" FontSize="12" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{Binding ProbabilityText}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="3" Text="{Binding ActualText}" Classes="muted" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                    <Border Grid.Column="4" Classes="badge" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                            Padding="8,2" Classes.pozitif="{Binding IsHit}" Classes.negatif="{Binding IsMiss}">
+                                        <TextBlock Text="{Binding ResultText}" FontSize="10" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

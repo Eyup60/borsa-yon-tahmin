@@ -27,6 +27,16 @@ public sealed class BorsaDbContext(DbContextOptions<BorsaDbContext> options) : D
                 new Stock { Symbol = "GARAN", Name = "Garanti BBVA", IsIndex = false, Aliases = "Garanti" },
                 new Stock { Symbol = "AKBNK", Name = "Akbank", IsIndex = false, Aliases = "Akbank" },
                 new Stock { Symbol = "BIMAS", Name = "BİM Birleşik Mağazalar", IsIndex = false, Aliases = "BİM" },
+                new Stock { Symbol = "TUPRS", Name = "Tüpraş", IsIndex = false, Aliases = "Tüpraş;Türkiye Petrol Rafinerileri" },
+                new Stock { Symbol = "KCHOL", Name = "Koç Holding", IsIndex = false, Aliases = "Koç Holding" },
+                new Stock { Symbol = "EREGL", Name = "Ereğli Demir Çelik", IsIndex = false, Aliases = "Erdemir;Ereğli Demir Çelik;Ereğli" },
+                new Stock { Symbol = "SAHOL", Name = "Sabancı Holding", IsIndex = false, Aliases = "Sabancı Holding;Sabancı" },
+                new Stock { Symbol = "SISE", Name = "Şişecam", IsIndex = false, Aliases = "Şişecam;Türkiye Şişe" },
+                new Stock { Symbol = "FROTO", Name = "Ford Otosan", IsIndex = false, Aliases = "Ford Otosan;Ford" },
+                new Stock { Symbol = "TCELL", Name = "Turkcell", IsIndex = false, Aliases = "Turkcell" },
+                new Stock { Symbol = "YKBNK", Name = "Yapı Kredi", IsIndex = false, Aliases = "Yapı Kredi;Yapı ve Kredi Bankası" },
+                new Stock { Symbol = "ISCTR", Name = "İş Bankası C", IsIndex = false, Aliases = "İş Bankası;Türkiye İş Bankası" },
+                new Stock { Symbol = "PGSUS", Name = "Pegasus", IsIndex = false, Aliases = "Pegasus;Pegasus Hava" },
                 new Stock { Symbol = "XU100", Name = "BIST 100", IsIndex = true, Aliases = "BIST;Borsa İstanbul;endeks" }
             );
         });

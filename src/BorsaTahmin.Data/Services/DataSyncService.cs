@@ -16,6 +16,9 @@ public sealed class DataSyncService(
     IOptions<AppOptions> options,
     ILogger<DataSyncService> logger) : IDataSyncService
 {
+    /// <summary>Eski araçlar ve basit çağrılar için ilerleme/parametre almayan uyumluluk sarmalayıcısı.</summary>
+    public Task<DataSyncReport> SyncAllAsync(CancellationToken ct = default) => SyncAsync(progress: null, ct);
+
     public async Task<DataSyncReport> SyncAsync(IProgress<SyncProgress>? progress = null, CancellationToken ct = default)
     {
         progress?.Report(new SyncProgress("Veritabanı hazırlanıyor…", 5));
@@ -85,12 +88,31 @@ public sealed class DataSyncService(
 
                 if (string.Equals(provider.SourceName, "GDELT", StringComparison.OrdinalIgnoreCase))
                 {
-                    foreach (var stock in nonIndexStocks)
+                    var batches = nonIndexStocks.Chunk(5).ToList();
+                    for (int bIdx = 0; bIdx < batches.Count; bIdx++)
                     {
                         ct.ThrowIfCancellationRequested();
-                        var stockItems = await provider.FetchNewsAsync(stock.Symbol, ct);
-                        totalNewNews += await SaveAndTrackNewsAsync(stockItems, nonIndexStocks, affectedDays, ct);
-                        providerNewsCount += stockItems.Count;
+                        var batch = batches[bIdx];
+                        var batchSymbols = string.Join(",", batch.Select(s => s.Symbol));
+                        int subPct = pct + (int)(((bIdx + 1) / (double)(batches.Count + 1)) * (35.0 / Math.Max(1, providerList.Count)));
+                        progress?.Report(new SyncProgress($"GDELT haberleri çekiliyor ({batchSymbols})…", Math.Min(79, subPct)));
+
+                        try
+                        {
+                            var stockItems = await provider.FetchNewsAsync(batchSymbols, ct);
+                            totalNewNews += await SaveAndTrackNewsAsync(stockItems, nonIndexStocks, affectedDays, ct);
+                            providerNewsCount += stockItems.Count;
+                        }
+                        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                        {
+                            throw;
+                        }
+                        catch (Exception stockEx)
+                        {
+                            providerError ??= stockEx;
+                            warnings.Add($"GDELT ({batchSymbols}): {stockEx.Message}");
+                            logger.LogWarning(stockEx, "GDELT hisse haberleri alınamadı: {Symbols}", batchSymbols);
+                        }
                     }
                 }
             }

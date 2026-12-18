@@ -194,13 +194,13 @@
             <Setter Property="ClipToBounds" Value="True" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <Style Selector="ListBox.nav Canvas.navicon > Rectangle">
+        <Style Selector="ListBox.nav Canvas.navicon > Rectangle, ListBox.nav Canvas.navicon > Ellipse">
             <Setter Property="Fill" Value="{StaticResource MutedBrush}" />
         </Style>
-        <Style Selector="ListBox.nav ListBoxItem:pointerover Canvas.navicon > Rectangle">
+        <Style Selector="ListBox.nav ListBoxItem:pointerover Canvas.navicon > Rectangle, ListBox.nav ListBoxItem:pointerover Canvas.navicon > Ellipse">
             <Setter Property="Fill" Value="{StaticResource TextBrush}" />
         </Style>
-        <Style Selector="ListBox.nav ListBoxItem:selected Canvas.navicon > Rectangle">
+        <Style Selector="ListBox.nav ListBoxItem:selected Canvas.navicon > Rectangle, ListBox.nav ListBoxItem:selected Canvas.navicon > Ellipse">
             <Setter Property="Fill" Value="{StaticResource MintBrush}" />
         </Style>
 
@@ -374,12 +374,33 @@
             <Setter Property="Padding" Value="14,6" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
+        <Style Selector="Button.accent /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource MintBrush}" />
+            <Setter Property="Foreground" Value="#10231E" />
+        </Style>
         <Style Selector="Button.fab:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.fab:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.accent:pressed /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="#BDF4EB" />
             <Setter Property="Foreground" Value="#10231E" />
         </Style>
         <Style Selector="Button.accent:disabled /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="#33353C" />
+            <Setter Property="Foreground" Value="{StaticResource FaintBrush}" />
+        </Style>
+        <Style Selector="Button.secondary">
+            <Setter Property="Background" Value="{StaticResource ItemSelectedBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button.secondary:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.secondary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#383A43" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
+        <Style Selector="Button.secondary:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#25272D" />
             <Setter Property="Foreground" Value="{StaticResource FaintBrush}" />
         </Style>
         <Style Selector="Button.chip">
@@ -432,6 +453,172 @@
         </Style>
         <Style Selector="Border.bubble.user > TextBlock">
             <Setter Property="Foreground" Value="#10231E" />
+        </Style>
+
+        <!-- Kayıt olma ve giriş arayüzü stilleri -->
+        <Style Selector="TextBox.auth-input">
+            <Setter Property="Background" Value="#24262C" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,9" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style Selector="TextBox.auth-input:focus">
+            <Setter Property="BorderBrush" Value="{StaticResource MintBrush}" />
+        </Style>
+        <Style Selector="Button.auth-tab">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.auth-tab /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+        </Style>
+        <Style Selector="Button.auth-tab:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource ItemHoverBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
+        <Style Selector="Button.auth-tab.active /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource ItemSelectedBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource MintBrush}" />
+        </Style>
+        <Style Selector="Button.link">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource MintBrush}" />
+            <Setter Property="Padding" Value="4,2" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style Selector="Button.link /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource MintBrush}" />
+        </Style>
+        <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource LimeBrush}" />
+        </Style>
+        <Style Selector="Border.auth-feedback">
+            <Setter Property="Background" Value="#2234D399" />
+            <Setter Property="BorderBrush" Value="#4434D399" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,8" />
+        </Style>
+        <Style Selector="Border.auth-feedback > TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource UpBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="Border.auth-feedback.error">
+            <Setter Property="Background" Value="#26F87171" />
+            <Setter Property="BorderBrush" Value="#55F87171" />
+        </Style>
+        <Style Selector="Border.auth-feedback.error > TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource DownBrush}" />
+        </Style>
+
+        <!-- Profil simgesi: seçilince hafifçe yükselip yerine döner -->
+        <Style Selector="ListBox.nav ListBoxItem:selected Canvas.navicon.profile">
+            <Style.Animations>
+                <Animation Duration="0:0:0.6" Easing="SineEaseInOut">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="TranslateTransform.Y" Value="0" />
+                    </KeyFrame>
+                    <KeyFrame Cue="45%">
+                        <Setter Property="TranslateTransform.Y" Value="-2" />
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="TranslateTransform.Y" Value="0" />
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+
+        <!-- Profil: açılır liste ve tehlikeli işlem düğmesi -->
+        <Style Selector="ComboBox.auth-select">
+            <Setter Property="Background" Value="#24262C" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style Selector="Button.danger-outline">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource DownBrush}" />
+            <Setter Property="BorderBrush" Value="#55F87171" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button.danger-outline /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource DownBrush}" />
+            <Setter Property="BorderBrush" Value="#55F87171" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Button.danger-outline:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.danger-outline:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#26F87171" />
+            <Setter Property="Foreground" Value="{StaticResource DownBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource DownBrush}" />
+        </Style>
+
+        <!-- Portföy simgesi: seçilince hafifçe büyüyüp yerine döner -->
+        <Style Selector="ListBox.nav ListBoxItem:selected Canvas.navicon.portfolio">
+            <Style.Animations>
+                <Animation Duration="0:0:0.6" Easing="SineEaseInOut">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="ScaleTransform.ScaleX" Value="1" />
+                        <Setter Property="ScaleTransform.ScaleY" Value="1" />
+                    </KeyFrame>
+                    <KeyFrame Cue="45%">
+                        <Setter Property="ScaleTransform.ScaleX" Value="1.12" />
+                        <Setter Property="ScaleTransform.ScaleY" Value="1.12" />
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="ScaleTransform.ScaleX" Value="1" />
+                        <Setter Property="ScaleTransform.ScaleY" Value="1" />
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+
+        <!-- Portföy: Alım / Satım sekme ve işlem düğmeleri -->
+        <Style Selector="Button.auth-tab.buy-active /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#2234D399" />
+            <Setter Property="Foreground" Value="{StaticResource UpBrush}" />
+        </Style>
+        <Style Selector="Button.auth-tab.sell-active /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#26F87171" />
+            <Setter Property="Foreground" Value="{StaticResource DownBrush}" />
+        </Style>
+        <Style Selector="Button.sell-accent">
+            <Setter Property="Background" Value="{StaticResource DownBrush}" />
+            <Setter Property="Foreground" Value="#240B0B" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="14,6" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button.sell-accent /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource DownBrush}" />
+            <Setter Property="Foreground" Value="#240B0B" />
+        </Style>
+        <Style Selector="Button.sell-accent:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.sell-accent:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#FCA5A5" />
+            <Setter Property="Foreground" Value="#240B0B" />
+        </Style>
+        <Style Selector="Button.sell-accent:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#33353C" />
+            <Setter Property="Foreground" Value="{StaticResource FaintBrush}" />
         </Style>
     </Application.Styles>
 </Application>
