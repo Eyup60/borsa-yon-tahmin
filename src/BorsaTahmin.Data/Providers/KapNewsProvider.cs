@@ -60,15 +60,17 @@ public sealed class KapNewsProvider : NewsProviderBase
             var today = NowTurkey().Date;
             var payload = JsonSerializer.Serialize(new
             {
-                fromDate = today.AddDays(-3).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                fromDate = today.AddDays(-2).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 toDate = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 mkkMemberOidList = Array.Empty<string>(),
                 subjectList = Array.Empty<string>()
             });
 
             using var request = new HttpRequestMessage(HttpMethod.Post, _endpointUrl);
-            request.Headers.UserAgent.ParseAdd("Mozilla/5.0 (compatible; BorsaTahmin/1.0)");
+            request.Headers.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
             request.Headers.Accept.ParseAdd("application/json");
+            request.Headers.TryAddWithoutValidation("Origin", "https://www.kap.org.tr");
+            request.Headers.Referrer = new Uri("https://www.kap.org.tr/tr/bildirim-sorgu");
             request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
 
             using var response = await HttpClient.SendAsync(request, ct);
@@ -96,7 +98,10 @@ public sealed class KapNewsProvider : NewsProviderBase
                 var title = CleanHeadline(GetString(node, "title") ?? GetString(node, "subject"));
                 var summary = CleanHeadline(GetString(node, "summary"));
                 var companyTitle = CleanHeadline(GetString(node, "companyTitle") ?? GetString(node, "kapTitle"));
-                var stockCodes = GetString(node, "stockCodes") ?? GetString(node, "relatedStocks");
+                var stockCodes = string.Join(
+                    ",",
+                    new[] { GetString(node, "stockCodes"), GetString(node, "relatedStocks") }
+                        .Where(s => !string.IsNullOrWhiteSpace(s)));
 
                 if (string.IsNullOrWhiteSpace(title) && string.IsNullOrWhiteSpace(summary))
                 {
@@ -140,10 +145,15 @@ public sealed class KapNewsProvider : NewsProviderBase
         {
             throw;
         }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            Logger.LogWarning(ex, "KAP bildirim servisi zaman aşımına uğradı: {Symbol}", symbol);
+            throw new DataSourceException(SourceName, "KAP bildirim servisi yanıt vermedi (zaman aşımı).", ex);
+        }
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "KAP bildirimleri çekilirken hata oluştu: {Symbol}", symbol);
-            throw new DataSourceException(SourceName, "KAP bildirim servisine ulaşılamadı.", ex);
+            throw new DataSourceException(SourceName, $"KAP bildirim servisine ulaşılamadı: {ex.Message}", ex);
         }
     }
 
