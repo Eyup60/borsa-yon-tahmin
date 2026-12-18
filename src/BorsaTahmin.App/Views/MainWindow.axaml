@@ -112,7 +112,7 @@
                             <TextBlock Text="Portföy" VerticalAlignment="Center" />
                         </StackPanel>
                     </ListBoxItem>
-                    <ListBoxItem>
+                    <ListBoxItem IsVisible="{Binding IsWealthEnabled}">
                         <StackPanel Orientation="Horizontal" Spacing="12">
                             <!-- Çoklu varlık / net değer simgesi -->
                             <Canvas Classes="navicon">
@@ -165,6 +165,7 @@
                     <TextBlock Text="VARLIKLAR" Foreground="{StaticResource FaintBrush}" FontSize="11"
                                FontWeight="SemiBold" LetterSpacing="0.6" VerticalAlignment="Center" />
                     <Button Grid.Column="1" Classes="link" Content="Tümü" FontSize="11" Padding="6,2"
+                            IsVisible="{Binding IsWealthEnabled}"
                             Command="{Binding OpenWealthCategoryCommand}" CommandParameter="All" />
                 </Grid>
 
@@ -182,6 +183,7 @@
                         </Button>
                         <StackPanel IsVisible="{Binding IsStocksMenuExpanded}" Spacing="2">
                             <Button Classes="asset-subitem" Classes.active="{Binding IsBistWealthMenuActive}"
+                                    IsVisible="{Binding IsWealthEnabled}"
                                     Content="BIST Varlık Defteri &amp; K/Z →"
                                     Command="{Binding OpenWealthCategoryCommand}" CommandParameter="EquityTr" />
                             <ListBox x:Name="SidebarStockList" Classes="stocks" MaxHeight="205"
@@ -206,6 +208,7 @@
                             </ListBox>
                         </StackPanel>
 
+                        <StackPanel Spacing="2" IsVisible="{Binding IsWealthEnabled}">
                         <!-- 2. Geleneksel & Likit Varlıklar -->
                         <Button Classes="asset-group" Classes.expanded="{Binding IsTraditionalMenuExpanded}"
                                 Command="{Binding ToggleTraditionalMenuCommand}">
@@ -297,6 +300,7 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </Border>
+                        </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
             </DockPanel>
