@@ -39,6 +39,8 @@ string? csvYolu = ArgumanDegeriAl(args, "--data");
 string? dbYoluArg = ArgumanDegeriAl(args, "--db");
 string? ciktiKlasoru = ArgumanDegeriAl(args, "--out");
 bool demoModu = args.Any(a => string.Equals(a, "--demo", StringComparison.OrdinalIgnoreCase));
+bool sentetikDahil = args.Any(a => string.Equals(a, "--include-synthetic", StringComparison.OrdinalIgnoreCase));
+bool yenidenPuanla = args.Any(a => string.Equals(a, "--rescore-sentiment", StringComparison.OrdinalIgnoreCase));
 
 string? dbFullPath = !string.IsNullOrWhiteSpace(dbYoluArg) ? Path.GetFullPath(dbYoluArg) : null;
 string? efektifKlasor = dbFullPath is not null ? Path.GetDirectoryName(dbFullPath) : null;
@@ -106,15 +108,28 @@ if (komut == "train-sentiment")
     try
     {
         string egitimCsvYolu;
+        IReadOnlyList<string> kaynakDosyaAdlari;
         if (Directory.Exists(csvYolu))
         {
-            var dosyalar = Directory.GetFiles(csvYolu, "*.csv").OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+            var tumCsvler = Directory.GetFiles(csvYolu, "*.csv").OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+            var dosyalar = SentimentService.EtiketDosyalariniSec(csvYolu, sentetikDahil);
+            var atlananlar = tumCsvler.Except(dosyalar, StringComparer.OrdinalIgnoreCase)
+                .Select(Path.GetFileName)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .ToList();
+
+            if (atlananlar.Count > 0)
+            {
+                Console.WriteLine($"Atlanan  : {string.Join(", ", atlananlar)}");
+            }
+
             if (dosyalar.Count == 0)
             {
-                Console.Error.WriteLine($"Hata: Klasörde hiç .csv dosyası bulunamadı -> {csvYolu}");
+                Console.Error.WriteLine($"Hata: Klasörde eğitim için uygun gerçek etiket .csv dosyası bulunamadı -> {csvYolu}");
                 return 1;
             }
 
+            kaynakDosyaAdlari = dosyalar.Select(f => Path.GetFileName(f) ?? f).ToList();
             geciciCsv = Path.Combine(Path.GetTempPath(), $"borsa-sentiment-{Guid.NewGuid():N}.csv");
             var birlesikSatirlar = new List<string> { "Baslik,Etiket" };
             foreach (var dosya in dosyalar)
@@ -124,7 +139,7 @@ if (komut == "train-sentiment")
 
             await File.WriteAllLinesAsync(geciciCsv, birlesikSatirlar);
             egitimCsvYolu = geciciCsv;
-            Console.WriteLine($"Mod      : Klasördeki {dosyalar.Count} CSV dosyası ({csvYolu})");
+            Console.WriteLine($"Mod      : Klasördeki {dosyalar.Count} CSV dosyası ({string.Join(", ", kaynakDosyaAdlari)})");
         }
         else
         {
@@ -135,11 +150,12 @@ if (komut == "train-sentiment")
             }
 
             egitimCsvYolu = csvYolu;
+            kaynakDosyaAdlari = [Path.GetFileName(csvYolu) ?? csvYolu];
             Console.WriteLine($"Mod      : Etiketli Haber CSV ({csvYolu})");
         }
 
         var sentimentService = new SentimentService(modelStore);
-        var metrik = sentimentService.TrainAndSaveModel(egitimCsvYolu);
+        var metrik = sentimentService.TrainAndSaveModel(egitimCsvYolu, kaynakDosyaAdlari);
         Console.WriteLine($"Model    : {metrik.ModelName}");
         if (sentimentService.SonDegerlendirme is { } d)
         {
@@ -227,6 +243,39 @@ else
 
     var sqliteRepo = new SqliteMarketDataRepository(new BasitDbContextFactory(dbOptions), appOptions);
     await sqliteRepo.EnsureInitializedAsync();
+
+    if (yenidenPuanla && modelStore.HasModel(ModelStore.SentimentModel))
+    {
+        var sentimentService = new SentimentService(modelStore);
+        await using var db = new BorsaDbContext(dbOptions);
+        var tumHaberler = await db.News.ToListAsync();
+        foreach (var haber in tumHaberler)
+        {
+            var tahmin = sentimentService.PredictSentiment(haber.Headline);
+            haber.PredictedLabel = tahmin.Label;
+            haber.PPos = tahmin.PPos;
+            haber.PNeg = tahmin.PNeg;
+            haber.PNeu = tahmin.PNeu;
+        }
+        await db.SaveChangesAsync();
+
+        var hisseSembolleri = appOptions.Value.Stocks.Where(s => !s.IsIndex).Select(s => s.Symbol).ToList();
+        var etkilenenGunler = tumHaberler
+            .SelectMany(h => h.Symbol is not null
+                ? new[] { (h.Symbol, h.TradingDay) }
+                : hisseSembolleri.Select(s => (s, h.TradingDay)))
+            .Distinct()
+            .OrderBy(x => x.Item2)
+            .ToList();
+
+        foreach (var (sym, gun) in etkilenenGunler)
+        {
+            var gunluk = sentimentService.CalculateDailySentiment(sym, gun, tumHaberler);
+            await sqliteRepo.UpsertDailySentimentAsync(gunluk);
+        }
+
+        Console.WriteLine($"Duygu    : {tumHaberler.Count} haber ve {etkilenenGunler.Count} günlük skor güncel duygu modeliyle yeniden hesaplandı.");
+    }
 
     var predictor = new DirectionPredictor(modelStore, sqliteRepo, appOptions, featureBuilder);
     var baslangicTarihi = new DateOnly(2020, 1, 1);
@@ -345,6 +394,10 @@ static void DuyguDegerlendirmesiYazdir(DuyguDegerlendirmesi d)
 {
     var tr = CultureInfo.GetCultureInfo("tr-TR");
     Console.WriteLine($"Veri     : {d.EgitimSayisi} eğitim / {d.TestSayisi} test başlığı (%80 / %20)");
+    if (d.KaynakDosyalar is { Count: > 0 })
+    {
+        Console.WriteLine($"Kaynak   : {string.Join(", ", d.KaynakDosyalar)} (toplam {d.ToplamBaslikSayisi ?? d.EgitimSayisi + d.TestSayisi} başlık)");
+    }
     Console.WriteLine(string.Create(tr,
         $"Sonuçlar : Doğruluk={d.Dogruluk:P2} | Makro doğruluk={d.MakroDogruluk:P2} | Makro-F1={d.MakroF1:F4} | Makro AUC (bire karşı hepsi)={d.MakroAuc:F4} | LogLoss={d.LogLoss:F4}"));
     Console.WriteLine();
@@ -367,15 +420,17 @@ static void DuyguDegerlendirmesiYazdir(DuyguDegerlendirmesi d)
 static void KullanimYazdir()
 {
     Console.WriteLine("Kullanım:");
-    Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- train-sentiment --data <yol.csv|klasor> [--out <klasor>]");
-    Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- train-direction [--db <borsa.db> | --data <yol.csv> | --demo] [--out <klasor>]");
+    Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- train-sentiment --data <yol.csv|klasor> [--include-synthetic] [--out <klasor>]");
+    Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- train-direction [--db <borsa.db> [--rescore-sentiment] | --data <yol.csv> | --demo] [--out <klasor>]");
     Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- sync [--db <borsa.db>]");
     Console.WriteLine();
     Console.WriteLine("Seçenekler:");
-    Console.WriteLine("  --db <borsa.db>    SQLite veritabanı yolu (varsayılan: kullanıcı veri klasöründeki borsa.db).");
-    Console.WriteLine("  --data <yol>       Etiketli CSV dosyası veya CSV klasörü (train-sentiment için zorunludur).");
-    Console.WriteLine("  --demo             Sentetik çoklu hisse demo verisiyle eğitir.");
-    Console.WriteLine("  --out <klasor>     Model .zip ve metrik .json dosyalarının yazılacağı klasörü belirler.");
+    Console.WriteLine("  --db <borsa.db>       SQLite veritabanı yolu (varsayılan: kullanıcı veri klasöründeki borsa.db).");
+    Console.WriteLine("  --data <yol>          Etiketli CSV dosyası veya CSV klasörü (train-sentiment için zorunludur).");
+    Console.WriteLine("  --include-synthetic   Sentetik örnek CSV dosyalarını da eğitime dahil eder.");
+    Console.WriteLine("  --rescore-sentiment   Yön eğitimi öncesi veritabanındaki haberleri güncel duygu modeliyle yeniden puanlar.");
+    Console.WriteLine("  --demo                Sentetik çoklu hisse demo verisiyle eğitir.");
+    Console.WriteLine("  --out <klasor>        Model .zip ve metrik .json dosyalarının yazılacağı klasörü belirler.");
 }
 
 static AppOptions AyarlariYukle(string? userDataDir, string? dbFileName, string? modelsDir)

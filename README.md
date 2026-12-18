@@ -70,8 +70,9 @@ dotnet test BorsaTahmin.sln --no-build
 # Yerel SQLite veritabanına fiyat, haber ve günlük duygu skorlarını çek
 dotnet run --project src/BorsaTahmin.Trainer -- sync
 
-# Aşama 1: Türkçe haber duygu modelini eğit (models/sentiment_model.zip)
-dotnet run --project src/BorsaTahmin.Trainer -- train-sentiment --data data/labels
+# Aşama 1: Türkçe haber duygu modelini gerçek etiketlerle eğit (models/sentiment_model.zip)
+# Not: data/labels altındaki *sentetik*.csv dosyaları varsayılan olarak atlanır (--include-synthetic ile dahil edilebilir).
+dotnet run --project src/BorsaTahmin.Trainer -- train-sentiment --data data/labels --out models
 
 # Aşama 2: Yerel SQLite veritabanından Model A ve Model B yön modellerini eğit
 dotnet run --project src/BorsaTahmin.Trainer -- train-direction
@@ -79,6 +80,11 @@ dotnet run --project src/BorsaTahmin.Trainer -- train-direction
 # İsteğe bağlı: Sentetik BIST verisiyle yön modellerini hızlı eğit (--demo)
 dotnet run --project src/BorsaTahmin.Trainer -- train-direction --demo
 ```
+
+### Eğitilmiş Model Sonuçları ve Etiket Verisi Notu
+- **Duygu Analizi Modeli (`models/sentiment_model.zip`):** Yalnızca gerçek finans RSS başlıklarından oluşan [`data/labels/eyup.csv`](data/labels/eyup.csv) (200 başlık: 170 eğitim / 30 test) ile eğitilmiştir. Test sonuçları: Doğruluk `%76,67`, Makro Doğruluk `%58,33`, Makro-F1 `0,6386`, Makro AUC `0,8323`.
+- **Sentetik Örnek Dosyası:** [`data/labels/sentetik-ornekler.csv`](data/labels/sentetik-ornekler.csv) yapay üretilmiş örnek başlıklardan oluşur; **gerçek haber ve el etiketi değildir**, bu nedenle varsayılan model eğitiminden hariç tutulmuştur. Diğer ekip üyelerinin gerçek etiket dosyaları eklendikçe `train-sentiment` ile birleştirilebilir.
+- **Yön Tahmin Modelleri (`models/direction_model_a.zip`, `models/direction_model.zip`):** 15 BIST hissesi (4879 eğitim / 1045 doğrulama / 1046 test satırı, 2026-09-10 .. 2026-12-17) üzerinde Model A ve Model B test doğruluğu `%55,26`, F1 `0,5000`, AUC `0,5519` olarak ölçülmüştür.
 
 ### Dağıtım Paketi Oluşturma
 Uygulama `.zip` ve macOS `.app` paketlerini (`artifacts/` altında) self-contained olarak üretmek için:
