@@ -56,7 +56,6 @@ public sealed class AppGuideTests : IDisposable
         vm.Auth.Password = "Sifre123!";
         vm.Auth.ConfirmPassword = "Sifre123!";
         await vm.Auth.SubmitCommand.ExecuteAsync(null);
-        await TestServices.CompleteMandatoryQrSetupAsync(vm.Auth);
         Dispatcher.UIThread.RunJobs();
 
         Assert.True(vm.Auth.IsAuthenticated);

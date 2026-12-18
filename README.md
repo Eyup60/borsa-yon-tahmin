@@ -8,10 +8,11 @@
 
 ## Temel Özellikler
 
-### 1. Yerel Hesap ve Zorunlu İki Aşamalı Doğrulama (QR 2FA)
-- **Kayıt & Giriş:** Yerel hesap verileri `users.json` içinde PBKDF2-SHA256 özetleme ve rastgele salt ile saklanır; giriş ekranı döngüsel MJPEG arka plan videosuyla açılır.
-- **Zorunlu İlk Kurulum QR Eşleştirme:** İlk kayıt ve girişte tek seferlik QR kodu (`otpauth://totp/...`) Google veya Microsoft Authenticator uygulamasıyla okutularak 6 haneli TOTP doğrulaması etkinleştirilir.
-- **Tek Kullanımlık Kurtarma Kodları:** Kurulum ve yenileme sırasında 8 adet tek kullanımlık `XXXX-XXXX` kurtarma kodu üretilir ve özetlenmiş hâlde saklanır; 2FA gizli anahtarları AES-256-GCM ile şifrelenir.
+### 1. Yerel Hesap, Misafir Girişi ve İsteğe Bağlı İki Aşamalı Doğrulama (QR 2FA)
+- **Kayıt & Giriş:** Yerel hesap verileri `users.json` içinde PBKDF2-SHA256 özetleme ve rastgele salt ile saklanır; giriş ekranı döngüsel MJPEG arka plan videosuyla açılır. Varsayılan olarak (`Borsa:Auth:RequireTwoFactor = false`) kayıt ve giriş doğrudan uygulamayı açar.
+- **Misafir Girişi:** Hesap açmadan *"Misafir olarak devam et"* düğmesiyle **Genel Bakış**, **Model Karşılaştırma**, **Veri Kaynakları** ve **Hesaplamalar** ekranları incelenebilir; kişisel veriye bağlı **Profil**, **Portföy** ve **Varlıklarım / API Anahtarları** ekranları hesap girişi ister.
+- **İsteğe Bağlı veya Zorunlu QR 2FA:** Kullanıcılar istediklerinde **Profil** sayfasından Google veya Microsoft Authenticator için QR kod (`otpauth://totp/...`) ile 6 haneli TOTP doğrulamasını açabilir; `Borsa:Auth:RequireTwoFactor` ayarı `true` yapılırsa ilk kurulumda QR eşleştirmesi zorunlu olur.
+- **Tek Kullanımlık Kurtarma Kodları:** 2FA etkinleştirildiğinde ve yenilendiğinde 8 adet tek kullanımlık `XXXX-XXXX` kurtarma kodu üretilir ve özetlenmiş hâlde saklanır; 2FA gizli anahtarları AES-256-GCM ile şifrelenir.
 - **Profil Yönetimi:** Görünen ad, yatırımcı notu, varsayılan hisse seçimi, step-up doğrulamalı şifre değişikliği, 2FA/kurtarma kodu yönetimi ve tüm kullanıcı verilerini (yerel hesap, portföy, SQLite varlık ve borsa API bağlantıları) temizleyen hesap silme akışı.
 
 ### 2. İnteraktif Uygulama İçi Rehber
@@ -118,7 +119,7 @@ borsa-yon-tahmin/
 
 ## Yapılandırma ve Yerel Veri Konumları
 
-- **Uygulama Ayarları:** [`src/BorsaTahmin.App/appsettings.json`](src/BorsaTahmin.App/appsettings.json) — izlenen BIST hisseleri, RSS beslemeleri, `18:00` haber kesim saati (`NewsCutoffTime`), otomatik ekran yenileme süresi (`AutoRefreshSeconds`) ve akıllı uyarı eşikleri.
+- **Uygulama Ayarları:** [`src/BorsaTahmin.App/appsettings.json`](src/BorsaTahmin.App/appsettings.json) — izlenen BIST hisseleri, RSS beslemeleri, `18:00` haber kesim saati (`NewsCutoffTime`), isteğe bağlı 2FA (`Auth:RequireTwoFactor`), otomatik ekran yenileme süresi (`AutoRefreshSeconds`) ve akıllı uyarı eşikleri.
 - **API Anahtarları:** Uygulama içi `Varlıklarım → API & Veri Kaynakları` sekmesinden AES-256-GCM ile şifreli olarak kaydedilebilir veya [`.env.example`](.env.example) içindeki ortam değişkenleriyle verilebilir. TCMB XML kurları, BtcTurk/Binance kripto fiyatları ve Yahoo Finance verileri anahtar olmadan çalışır.
 - **Kullanıcı Veri Klasörü** (`UserDataDirectory` boş bırakıldığında işletim sistemi standart uygulama veri klasörü kullanılır):
   - **macOS:** `~/Library/Application Support/BorsaTahmin/`
