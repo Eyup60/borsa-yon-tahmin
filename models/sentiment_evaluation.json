@@ -1,12 +1,12 @@
 {
-  "EgitimZamani": "2026-12-18T08:20:00.605429Z",
-  "EgitimSayisi": 324,
-  "TestSayisi": 76,
-  "Dogruluk": 0.723684,
-  "MakroDogruluk": 0.69156,
-  "MakroF1": 0.691004,
-  "MakroAuc": 0.863425,
-  "LogLoss": 0.796253,
+  "EgitimZamani": "2026-12-18T17:51:55.634223Z",
+  "EgitimSayisi": 170,
+  "TestSayisi": 30,
+  "Dogruluk": 0.766667,
+  "MakroDogruluk": 0.583333,
+  "MakroF1": 0.638624,
+  "MakroAuc": 0.832333,
+  "LogLoss": 0.684632,
   "Siniflar": [
     "Negatif",
     "N\u00F6tr",
@@ -15,41 +15,45 @@
   "SinifSonuclari": [
     {
       "Sinif": "Negatif",
-      "Destek": 20,
-      "Precision": 0.769231,
-      "Recall": 0.5,
-      "F1": 0.606061
+      "Destek": 5,
+      "Precision": 1,
+      "Recall": 0.4,
+      "F1": 0.571429
     },
     {
       "Sinif": "N\u00F6tr",
-      "Destek": 37,
-      "Precision": 0.794872,
-      "Recall": 0.837838,
-      "F1": 0.815789
+      "Destek": 20,
+      "Precision": 0.76,
+      "Recall": 0.95,
+      "F1": 0.844444
     },
     {
       "Sinif": "Pozitif",
-      "Destek": 19,
-      "Precision": 0.583333,
-      "Recall": 0.736842,
-      "F1": 0.651163
+      "Destek": 5,
+      "Precision": 0.666667,
+      "Recall": 0.4,
+      "F1": 0.5
     }
   ],
   "KarisiklikMatrisi": [
     [
-      10,
-      5,
-      5
-    ],
-    [
-      1,
-      31,
-      5
-    ],
-    [
       2,
       3,
-      14
+      0
+    ],
+    [
+      0,
+      19,
+      1
+    ],
+    [
+      0,
+      3,
+      2
     ]
-  ]
+  ],
+  "KaynakDosyalar": [
+    "eyup.csv"
+  ],
+  "ToplamBaslikSayisi": 200
 }
