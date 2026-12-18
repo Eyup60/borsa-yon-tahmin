@@ -126,7 +126,14 @@ public sealed partial class AssistantViewModel(
         }
     }
 
-    private async Task<string> RespondAsync(AssistantIntent intent, CancellationToken ct) => intent.Name switch
+    private async Task<string> RespondAsync(AssistantIntent intent, CancellationToken ct)
+    {
+        if (auth?.IsGuest == true && IsGuestRestrictedAction(intent.Name))
+        {
+            return "Bu işlem için hesap girişi gerekir. Sol alt köşeden \"Giriş Yap\" diyerek hesap oluşturabilir veya oturum açabilirsiniz.";
+        }
+
+        return intent.Name switch
     {
         // Gezinme & Veri senkronizasyonu
         Intents.HisseGoster => ShowStock(intent),
@@ -181,7 +188,25 @@ public sealed partial class AssistantViewModel(
         _ => parser.Answer(intent.Name)
             ?? "Tam anlayamadım. Örneğin \"ASELS'i göster\", \"5 gr altın al\", \"portföy özetim\" veya \"mevduat hesapla\" " +
                "yazabilirsiniz; tüm komutlar için \"potansiyelin ne?\" yazın.",
-    };
+        };
+    }
+
+    private static bool IsGuestRestrictedAction(string actionName) => actionName is
+        AssistantActions.VarlikAl or
+        AssistantActions.VarlikSat or
+        AssistantActions.PortfoyOzet or
+        AssistantActions.SonIslemler or
+        AssistantActions.Kartlarim or
+        AssistantActions.PortfoySifirla or
+        AssistantActions.PortfoySifirlaOnay or
+        AssistantActions.ParaBirimiDegistir or
+        AssistantActions.BorcListele or
+        AssistantActions.BorcEkle or
+        AssistantActions.TaksitOde or
+        AssistantActions.CuzdanOlustur or
+        AssistantActions.ApiBilgi or
+        AssistantActions.ProfilBilgi or
+        AssistantActions.VarlikKategoriAc;
 
     private string ShowStock(AssistantIntent intent)
     {

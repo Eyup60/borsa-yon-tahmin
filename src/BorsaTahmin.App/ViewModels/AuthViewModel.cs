@@ -1,9 +1,11 @@
 using System.Globalization;
 using Avalonia.Media.Imaging;
 using BorsaTahmin.App.Services;
+using BorsaTahmin.Core.Options;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace BorsaTahmin.App.ViewModels;
 
@@ -16,8 +18,8 @@ public enum AuthStep
 }
 
 /// <summary>
-/// Kayıt, zorunlu ilk kurulum QR eşleştirme ve 6 haneli Authenticator / tek kullanımlık kurtarma koduyla
-/// iki aşamalı oturum doğrulama akışlarını yönetir.
+/// Kayıt, isteğe bağlı veya zorunlu QR eşleştirme, misafir girişi ve 6 haneli Authenticator /
+/// tek kullanımlık kurtarma koduyla oturum doğrulama akışlarını yönetir.
 /// </summary>
 public sealed partial class AuthViewModel : ObservableObject
 {
@@ -27,15 +29,18 @@ public sealed partial class AuthViewModel : ObservableObject
     private readonly IAuthService _authService;
     private readonly IUserSettingsStore _settingsStore;
     private readonly ILogger<AuthViewModel> _logger;
+    private readonly bool _requireTwoFactor;
 
     public AuthViewModel(
         IAuthService authService,
         IUserSettingsStore settingsStore,
-        ILogger<AuthViewModel> logger)
+        ILogger<AuthViewModel> logger,
+        IOptions<AppOptions>? options = null)
     {
         _authService = authService;
         _settingsStore = settingsStore;
         _logger = logger;
+        _requireTwoFactor = options?.Value.Auth.RequireTwoFactor ?? false;
     }
 
     public Action<string>? CopyToClipboard { get; set; }
@@ -137,23 +142,54 @@ public sealed partial class AuthViewModel : ObservableObject
     public bool HasFeedback => !string.IsNullOrWhiteSpace(FeedbackMessage);
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRegisteredSession))]
     private bool _isAuthenticated;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasCurrentUser), nameof(SidebarUserTitle), nameof(AvatarInitials))]
+    [NotifyPropertyChangedFor(
+        nameof(IsRegisteredSession),
+        nameof(HasSidebarSession),
+        nameof(SidebarUserTitle),
+        nameof(SidebarUserSubtitle),
+        nameof(AvatarInitials),
+        nameof(SidebarAuthActionText))]
+    private bool _isGuest;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(
+        nameof(HasCurrentUser),
+        nameof(HasSidebarSession),
+        nameof(IsRegisteredSession),
+        nameof(SidebarUserTitle),
+        nameof(SidebarUserSubtitle),
+        nameof(AvatarInitials))]
     private string? _currentUserEmail;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SidebarUserTitle), nameof(AvatarInitials))]
     private string? _currentUserDisplayName;
 
+    public bool RequireTwoFactor => _requireTwoFactor;
+
     public bool HasCurrentUser => !string.IsNullOrWhiteSpace(CurrentUserEmail);
 
-    public string SidebarUserTitle => !string.IsNullOrWhiteSpace(CurrentUserDisplayName)
-        ? CurrentUserDisplayName
+    public bool HasSidebarSession => HasCurrentUser || IsGuest;
+
+    public bool IsRegisteredSession => IsAuthenticated && !IsGuest && !string.IsNullOrWhiteSpace(CurrentUserEmail);
+
+    public string SidebarUserTitle => IsGuest
+        ? "Misafir"
+        : !string.IsNullOrWhiteSpace(CurrentUserDisplayName)
+            ? CurrentUserDisplayName
+            : CurrentUserEmail ?? "";
+
+    public string SidebarUserSubtitle => IsGuest
+        ? "Hesap olmadan inceleme"
         : CurrentUserEmail ?? "";
 
-    public string AvatarInitials => BuildInitials(CurrentUserDisplayName, CurrentUserEmail);
+    public string SidebarAuthActionText => IsGuest ? "Giriş Yap" : "Çıkış";
+
+    public string AvatarInitials => IsGuest ? "MS" : BuildInitials(CurrentUserDisplayName, CurrentUserEmail);
 
     public string HeadingText => CurrentStep switch
     {
@@ -187,6 +223,7 @@ public sealed partial class AuthViewModel : ObservableObject
     public void SignOutWithMessage(string message)
     {
         IsAuthenticated = false;
+        IsGuest = false;
         CurrentUserEmail = null;
         CurrentUserDisplayName = null;
         PendingEmail = "";
@@ -322,11 +359,17 @@ public sealed partial class AuthViewModel : ObservableObject
                     return;
                 }
 
-                // İlk girişte henüz 2FA eşleştirilmemişse zorunlu tek seferlik QR kurulumuna geçir.
                 var signedInEmail = result.Email ?? Email.Trim().ToLowerInvariant();
-                if (!await TryEnterMandatoryTwoFactorSetupAsync(signedInEmail, ct))
+                if (_requireTwoFactor)
                 {
-                    SetError("QR eşleştirme başlatılamadı. Lütfen tekrar deneyin.");
+                    if (!await TryEnterMandatoryTwoFactorSetupAsync(signedInEmail, ct))
+                    {
+                        SetError("QR eşleştirme başlatılamadı. Lütfen tekrar deneyin.");
+                    }
+                }
+                else
+                {
+                    CompleteSignIn(signedInEmail);
                 }
             }
             else
@@ -357,9 +400,16 @@ public sealed partial class AuthViewModel : ObservableObject
                 }
 
                 var registeredEmail = result.Email ?? Email.Trim().ToLowerInvariant();
-                if (!await TryEnterMandatoryTwoFactorSetupAsync(registeredEmail, ct))
+                if (_requireTwoFactor)
                 {
-                    SetError("QR eşleştirme başlatılamadı. Lütfen tekrar deneyin.");
+                    if (!await TryEnterMandatoryTwoFactorSetupAsync(registeredEmail, ct))
+                    {
+                        SetError("QR eşleştirme başlatılamadı. Lütfen tekrar deneyin.");
+                    }
+                }
+                else
+                {
+                    CompleteSignIn(registeredEmail);
                 }
             }
         }
@@ -514,12 +564,35 @@ public sealed partial class AuthViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void Logout() => SignOutWithMessage("Oturum kapatıldı.");
+    private void ContinueAsGuest()
+    {
+        ClearFeedback();
+        CurrentUserEmail = null;
+        CurrentUserDisplayName = null;
+        PendingEmail = "";
+        Password = "";
+        ConfirmPassword = "";
+        TwoFactorCode = "";
+        UseRecoveryCode = false;
+        ShowPassword = false;
+        CurrentStep = AuthStep.Credentials;
+        ReplaceQrBitmap(null);
+        SetupRecoveryCodes = [];
+        PendingSetupSecretBase32 = null;
+
+        IsGuest = true;
+        IsAuthenticated = true;
+        _logger.LogInformation("Kullanıcı misafir oturumu ile giriş yaptı");
+    }
+
+    [RelayCommand]
+    private void Logout() => SignOutWithMessage(IsGuest ? "Hesap girişi veya kayıt için bilgilerinizi girebilirsiniz." : "Oturum kapatıldı.");
 
     private bool CanSubmit() => !IsBusy;
 
     private void CompleteSignIn(string email)
     {
+        IsGuest = false;
         CurrentUserEmail = email;
         CurrentUserDisplayName = _authService.GetProfile(email)?.DisplayName;
         PendingEmail = "";

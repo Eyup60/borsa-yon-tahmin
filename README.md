@@ -8,10 +8,11 @@
 
 ## Temel Özellikler
 
-### 1. Yerel Hesap ve Zorunlu İki Aşamalı Doğrulama (QR 2FA)
-- **Kayıt & Giriş:** Yerel hesap verileri `users.json` içinde PBKDF2-SHA256 özetleme ve rastgele salt ile saklanır; giriş ekranı döngüsel MJPEG arka plan videosuyla açılır.
-- **Zorunlu İlk Kurulum QR Eşleştirme:** İlk kayıt ve girişte tek seferlik QR kodu (`otpauth://totp/...`) Google veya Microsoft Authenticator uygulamasıyla okutularak 6 haneli TOTP doğrulaması etkinleştirilir.
-- **Tek Kullanımlık Kurtarma Kodları:** Kurulum ve yenileme sırasında 8 adet tek kullanımlık `XXXX-XXXX` kurtarma kodu üretilir ve özetlenmiş hâlde saklanır; 2FA gizli anahtarları AES-256-GCM ile şifrelenir.
+### 1. Yerel Hesap, Misafir Girişi ve İsteğe Bağlı İki Aşamalı Doğrulama (QR 2FA)
+- **Kayıt & Giriş:** Yerel hesap verileri `users.json` içinde PBKDF2-SHA256 özetleme ve rastgele salt ile saklanır; giriş ekranı döngüsel MJPEG arka plan videosuyla açılır. Varsayılan olarak (`Borsa:Auth:RequireTwoFactor = false`) kayıt ve giriş doğrudan uygulamayı açar.
+- **Misafir Girişi:** Hesap açmadan *"Misafir olarak devam et"* düğmesiyle **Genel Bakış**, **Model Karşılaştırma**, **Veri Kaynakları** ve **Hesaplamalar** ekranları incelenebilir; kişisel veriye bağlı **Profil**, **Portföy** ve **Varlıklarım / API Anahtarları** ekranları hesap girişi ister.
+- **İsteğe Bağlı veya Zorunlu QR 2FA:** Kullanıcılar istediklerinde **Profil** sayfasından Google veya Microsoft Authenticator için QR kod (`otpauth://totp/...`) ile 6 haneli TOTP doğrulamasını açabilir; `Borsa:Auth:RequireTwoFactor` ayarı `true` yapılırsa ilk kurulumda QR eşleştirmesi zorunlu olur.
+- **Tek Kullanımlık Kurtarma Kodları:** 2FA etkinleştirildiğinde ve yenilendiğinde 8 adet tek kullanımlık `XXXX-XXXX` kurtarma kodu üretilir ve özetlenmiş hâlde saklanır; 2FA gizli anahtarları AES-256-GCM ile şifrelenir.
 - **Profil Yönetimi:** Görünen ad, yatırımcı notu, varsayılan hisse seçimi, step-up doğrulamalı şifre değişikliği, 2FA/kurtarma kodu yönetimi ve tüm kullanıcı verilerini (yerel hesap, portföy, SQLite varlık ve borsa API bağlantıları) temizleyen hesap silme akışı.
 
 ### 2. İnteraktif Uygulama İçi Rehber
@@ -52,10 +53,16 @@
 
 ## Kurulum ve Çalıştırma
 
-### Masaüstü Uygulamasını Çalıştırma
+### Masaüstü Uygulamasını Çalıştırma ve İlk Açılış
 ```bash
 dotnet run --project src/BorsaTahmin.App
 ```
+
+1. **İlk açılışta otomatik kurulum:** Kullanıcı veri klasörü boşsa (`Borsa__UserDataDirectory` ile özel klasör verilebilir) EF Core migration'ları otomatik uygulanır, 16 BIST sembolü (`Stocks`) eklenir ve paketin içindeki `models/` klasöründen eğitilmiş duygu/yön modelleri yüklenir.
+2. **Giriş seçenekleri:**
+   - **Misafir olarak devam et:** Hesap açmadan **Genel Bakış**, **Model Karşılaştırma**, **Veri Kaynakları** ve **Hesaplamalar** ekranlarını doğrudan inceleyebilirsiniz.
+   - **Kayıt Ol / Giriş Yap:** E-posta ve şifreyle yerel hesap açıp **Portföy**, **Profil** (isteğe bağlı 2FA QR kurulumu dahil) ve **Varlıklarım** ekranlarını kullanabilirsiniz.
+3. **Verileri çekme:** Üst çubuktaki **Verileri Güncelle** düğmesine veya `Veri Kaynakları` sayfasına tıklayarak Yahoo Finance, Finans RSS, KAP ve GDELT verilerini yerel `borsa.db` içine indirebilirsiniz.
 
 ### Derleme ve Tüm Testleri Çalıştırma
 ```bash
@@ -69,8 +76,9 @@ dotnet test BorsaTahmin.sln --no-build
 # Yerel SQLite veritabanına fiyat, haber ve günlük duygu skorlarını çek
 dotnet run --project src/BorsaTahmin.Trainer -- sync
 
-# Aşama 1: Türkçe haber duygu modelini eğit (models/sentiment_model.zip)
-dotnet run --project src/BorsaTahmin.Trainer -- train-sentiment --data data/labels
+# Aşama 1: Türkçe haber duygu modelini gerçek etiketlerle eğit (models/sentiment_model.zip)
+# Not: data/labels altındaki *sentetik*.csv dosyaları varsayılan olarak atlanır (--include-synthetic ile dahil edilebilir).
+dotnet run --project src/BorsaTahmin.Trainer -- train-sentiment --data data/labels --out models
 
 # Aşama 2: Yerel SQLite veritabanından Model A ve Model B yön modellerini eğit
 dotnet run --project src/BorsaTahmin.Trainer -- train-direction
@@ -78,6 +86,11 @@ dotnet run --project src/BorsaTahmin.Trainer -- train-direction
 # İsteğe bağlı: Sentetik BIST verisiyle yön modellerini hızlı eğit (--demo)
 dotnet run --project src/BorsaTahmin.Trainer -- train-direction --demo
 ```
+
+### Eğitilmiş Model Sonuçları ve Etiket Verisi Notu
+- **Duygu Analizi Modeli (`models/sentiment_model.zip`):** Yalnızca gerçek finans RSS başlıklarından oluşan [`data/labels/eyup.csv`](data/labels/eyup.csv) (200 başlık: 170 eğitim / 30 test) ile eğitilmiştir. Test sonuçları: Doğruluk `%76,67`, Makro Doğruluk `%58,33`, Makro-F1 `0,6386`, Makro AUC `0,8323`.
+- **Sentetik Örnek Dosyası:** [`data/labels/sentetik-ornekler.csv`](data/labels/sentetik-ornekler.csv) yapay üretilmiş örnek başlıklardan oluşur; **gerçek haber ve el etiketi değildir**, bu nedenle varsayılan model eğitiminden hariç tutulmuştur. Diğer ekip üyelerinin gerçek etiket dosyaları eklendikçe `train-sentiment` ile birleştirilebilir.
+- **Yön Tahmin Modelleri (`models/direction_model_a.zip`, `models/direction_model.zip`):** 15 BIST hissesi (4879 eğitim / 1045 doğrulama / 1046 test satırı, 2026-09-10 .. 2026-12-17) üzerinde Model A ve Model B test doğruluğu `%55,26`, F1 `0,5000`, AUC `0,5519` olarak ölçülmüştür.
 
 ### Dağıtım Paketi Oluşturma
 Uygulama `.zip` ve macOS `.app` paketlerini (`artifacts/` altında) self-contained olarak üretmek için:
@@ -118,7 +131,7 @@ borsa-yon-tahmin/
 
 ## Yapılandırma ve Yerel Veri Konumları
 
-- **Uygulama Ayarları:** [`src/BorsaTahmin.App/appsettings.json`](src/BorsaTahmin.App/appsettings.json) — izlenen BIST hisseleri, RSS beslemeleri, `18:00` haber kesim saati (`NewsCutoffTime`), otomatik ekran yenileme süresi (`AutoRefreshSeconds`) ve akıllı uyarı eşikleri.
+- **Uygulama Ayarları:** [`src/BorsaTahmin.App/appsettings.json`](src/BorsaTahmin.App/appsettings.json) — izlenen BIST hisseleri, RSS beslemeleri, `18:00` haber kesim saati (`NewsCutoffTime`), isteğe bağlı 2FA (`Auth:RequireTwoFactor`), otomatik ekran yenileme süresi (`AutoRefreshSeconds`) ve akıllı uyarı eşikleri.
 - **API Anahtarları:** Uygulama içi `Varlıklarım → API & Veri Kaynakları` sekmesinden AES-256-GCM ile şifreli olarak kaydedilebilir veya [`.env.example`](.env.example) içindeki ortam değişkenleriyle verilebilir. TCMB XML kurları, BtcTurk/Binance kripto fiyatları ve Yahoo Finance verileri anahtar olmadan çalışır.
 - **Kullanıcı Veri Klasörü** (`UserDataDirectory` boş bırakıldığında işletim sistemi standart uygulama veri klasörü kullanılır):
   - **macOS:** `~/Library/Application Support/BorsaTahmin/`

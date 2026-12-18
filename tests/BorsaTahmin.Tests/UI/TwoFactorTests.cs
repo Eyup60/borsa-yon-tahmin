@@ -75,12 +75,13 @@ public sealed class TwoFactorTests : IDisposable
     [AvaloniaFact]
     public async Task ZorunluQrKurulumVe6HaneliGiris_KurtarmaKodlariIleTamAkisCalisir()
     {
+        // ─── 1. İlk Kurulum (RequireTwoFactor = true: E-posta/Şifre -> Zorunlu QR Eşleştirme -> 8 Kurtarma Kodu) ───
         var options = CreateTempOptions();
+        options.Auth.RequireTwoFactor = true;
         var wrapped = Options.Create(options);
         var settingsStore = new JsonUserSettingsStore(wrapped, NullLogger<JsonUserSettingsStore>.Instance);
         var repo = TestServices.CreateRepository();
 
-        // ─── 1. İlk Kurulum (E-posta/Şifre -> Zorunlu QR Eşleştirme -> 8 Kurtarma Kodu) ───
         var vm1 = TestServices.CreateMainWindowViewModel(
             repo, options, isAuthenticated: false, settingsStoreOverride: settingsStore);
         var window1 = new MainWindow { DataContext = vm1 };
@@ -202,6 +203,7 @@ public sealed class TwoFactorTests : IDisposable
     public async Task ProfilEkrani_2FAVeKritikIslemStepUpKorumasi_Calisir()
     {
         var options = CreateTempOptions();
+        options.Auth.RequireTwoFactor = true;
         var wrapped = Options.Create(options);
         var settingsStore = new JsonUserSettingsStore(wrapped, NullLogger<JsonUserSettingsStore>.Instance);
         var repo = TestServices.CreateRepository();
@@ -278,6 +280,54 @@ public sealed class TwoFactorTests : IDisposable
         vm.Profile.SetupVerificationCode = TotpHelper.ComputeCode(profileSecret, step);
         await vm.Profile.ConfirmTwoFactorSetupCommand.ExecuteAsync(null);
         Assert.True(vm.Profile.IsTwoFactorEnabled);
+
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task IstegeBagli2FA_ProfildenAcilincaSonrakiGiristeKodIster()
+    {
+        var options = CreateTempOptions();
+        Assert.False(options.Auth.RequireTwoFactor);
+
+        var vm = TestServices.CreateMainWindowViewModel(
+            TestServices.CreateRepository(), options, isAuthenticated: false);
+        var window = new MainWindow { DataContext = vm };
+        window.Show();
+        await vm.InitializeAsync();
+        Dispatcher.UIThread.RunJobs();
+
+        // RequireTwoFactor = false iken kayıt doğrudan uygulamaya girer
+        vm.Auth.SelectRegisterModeCommand.Execute(null);
+        vm.Auth.Email = "opsiyonel2fa@borsa.com";
+        vm.Auth.Password = "Sifre123!";
+        vm.Auth.ConfirmPassword = "Sifre123!";
+        await vm.Auth.SubmitCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(vm.Auth.IsAuthenticated);
+        Assert.False(vm.Auth.IsTwoFactorSetupStep);
+
+        // Profil sayfasından isteğe bağlı 2FA etkinleştirilebilir
+        vm.OpenProfileCommand.Execute(null);
+        await vm.Profile.BeginTwoFactorSetupCommand.ExecuteAsync(null);
+        Assert.True(vm.Profile.IsStartingTwoFactorSetup);
+        var secret = vm.Profile.PendingSetupSecretBase32!;
+        var step = TotpHelper.GetTimeStep(DateTime.UtcNow);
+        vm.Profile.SetupVerificationCode = TotpHelper.ComputeCode(secret, step);
+        await vm.Profile.ConfirmTwoFactorSetupCommand.ExecuteAsync(null);
+        Assert.True(vm.Profile.IsTwoFactorEnabled);
+
+        // Çıkış yapıp tekrar giriş yapınca 6 haneli kod istenmeye devam etmeli
+        vm.Auth.LogoutCommand.Execute(null);
+        vm.Auth.Email = "opsiyonel2fa@borsa.com";
+        vm.Auth.Password = "Sifre123!";
+        await vm.Auth.SubmitCommand.ExecuteAsync(null);
+        Assert.False(vm.Auth.IsAuthenticated);
+        Assert.True(vm.Auth.IsTwoFactorChallengeStep);
+
+        vm.Auth.TwoFactorCode = TotpHelper.ComputeCode(secret, step + 1);
+        await vm.Auth.VerifyTwoFactorLoginCommand.ExecuteAsync(null);
+        Assert.True(vm.Auth.IsAuthenticated);
 
         window.Close();
     }

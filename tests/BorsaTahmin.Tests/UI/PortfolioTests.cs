@@ -176,7 +176,7 @@ public sealed class PortfolioTests : IDisposable
         auth.Password = "sifre123";
         auth.ConfirmPassword = "sifre123";
         await auth.SubmitCommand.ExecuteAsync(null);
-        await TestServices.CompleteMandatoryQrSetupAsync(auth);
+        Assert.True(auth.IsAuthenticated);
 
         // Başlangıçta nakit 0 TL
         Assert.Equal("0,00 TL", portfolio.CashBalanceText);
@@ -253,7 +253,7 @@ public sealed class PortfolioTests : IDisposable
         viewModel.Auth.Password = "sifre123";
         viewModel.Auth.ConfirmPassword = "sifre123";
         await viewModel.Auth.SubmitCommand.ExecuteAsync(null);
-        await TestServices.CompleteMandatoryQrSetupAsync(viewModel.Auth);
+        Assert.True(viewModel.Auth.IsAuthenticated);
 
         // Kart kaydet
         viewModel.Portfolio.CardHolderName = "Eyüp Sansar";
