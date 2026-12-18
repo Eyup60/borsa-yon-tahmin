@@ -17,11 +17,13 @@ namespace BorsaTahmin.Data.Providers;
 public sealed class GdeltNewsProvider : NewsProviderBase
 {
     private static readonly TimeSpan DefaultMinRequestInterval = TimeSpan.FromSeconds(5.5);
-    private static readonly TimeSpan PrimaryAttemptTimeout = TimeSpan.FromSeconds(4);
+    private static readonly TimeSpan DefaultMaxRetryAfterDelay = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan PrimaryAttemptTimeout = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan GdeltCooldownDuration = TimeSpan.FromMinutes(5);
 
     private readonly SemaphoreSlim _rateLimitGate = new(1, 1);
     private readonly TimeSpan _minRequestInterval;
+    private readonly TimeSpan _maxRetryAfterDelay;
     private readonly bool _enableRssFallback;
     private DateTimeOffset _lastRequestUtc = DateTimeOffset.MinValue;
     private DateTimeOffset _gdeltCooldownUntilUtc = DateTimeOffset.MinValue;
@@ -30,7 +32,7 @@ public sealed class GdeltNewsProvider : NewsProviderBase
         HttpClient httpClient,
         IOptions<AppOptions> options,
         ILogger<GdeltNewsProvider> logger)
-        : this(httpClient, options, logger, DefaultMinRequestInterval, enableRssFallback: true)
+        : this(httpClient, options, logger, DefaultMinRequestInterval, enableRssFallback: true, maxRetryAfterDelay: DefaultMaxRetryAfterDelay)
     {
     }
 
@@ -39,11 +41,13 @@ public sealed class GdeltNewsProvider : NewsProviderBase
         IOptions<AppOptions> options,
         ILogger<GdeltNewsProvider> logger,
         TimeSpan minRequestInterval,
-        bool enableRssFallback = true)
+        bool enableRssFallback = true,
+        TimeSpan? maxRetryAfterDelay = null)
         : base(httpClient, options, logger)
     {
         _minRequestInterval = minRequestInterval;
         _enableRssFallback = enableRssFallback;
+        _maxRetryAfterDelay = maxRetryAfterDelay ?? DefaultMaxRetryAfterDelay;
     }
 
     public override string SourceName => "GDELT";
@@ -80,38 +84,64 @@ public sealed class GdeltNewsProvider : NewsProviderBase
 
         try
         {
-            await WaitForRateLimitAsync(ct);
+            HttpResponseMessage? response = null;
+            string? rawJson = null;
 
-            using var gdeltCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            gdeltCts.CancelAfter(PrimaryAttemptTimeout);
-
-            using var request = CreateGetRequest(url, "application/json");
-            using var response = await HttpClient.SendAsync(request, gdeltCts.Token);
-            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+            for (int attempt = 0; attempt < 2; attempt++)
             {
-                if (_enableRssFallback)
+                await WaitForRateLimitAsync(ct);
+
+                using var gdeltCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                gdeltCts.CancelAfter(PrimaryAttemptTimeout);
+
+                using var request = CreateGetRequest(url, "application/json");
+                response = await HttpClient.SendAsync(request, gdeltCts.Token);
+                if (response.StatusCode == HttpStatusCode.TooManyRequests && attempt == 0)
                 {
-                    _gdeltCooldownUntilUtc = DateTimeOffset.UtcNow.Add(GdeltCooldownDuration);
-                    Logger.LogWarning("GDELT oran sınırına (429) takıldı; Google Haberler TR yedeğine geçiliyor: {Symbol}", symbol);
-                    return null;
+                    var delay = ResolveRetryAfterDelay(response);
+                    response.Dispose();
+                    response = null;
+                    if (delay > TimeSpan.Zero)
+                    {
+                        Logger.LogWarning("GDELT 429 döndürdü; {DelayMs} ms beklenip yeniden deneniyor: {Symbol}", (int)delay.TotalMilliseconds, symbol);
+                        await Task.Delay(delay, ct);
+                    }
+
+                    continue;
                 }
 
-                throw new DataSourceException(SourceName, "GDELT oran sınırına takıldı (HTTP 429); birkaç saniye sonra yeniden deneyin.");
-            }
-
-            if (!response.IsSuccessStatusCode)
-            {
-                if (_enableRssFallback)
+                if (response.StatusCode == HttpStatusCode.TooManyRequests)
                 {
-                    _gdeltCooldownUntilUtc = DateTimeOffset.UtcNow.Add(GdeltCooldownDuration);
-                    Logger.LogWarning("GDELT API HTTP {Status} döndürdü; Google Haberler TR yedeğine geçiliyor: {Symbol}", (int)response.StatusCode, symbol);
-                    return null;
+                    response.Dispose();
+                    if (_enableRssFallback)
+                    {
+                        _gdeltCooldownUntilUtc = DateTimeOffset.UtcNow.Add(GdeltCooldownDuration);
+                        Logger.LogWarning("GDELT oran sınırına (429) takıldı; Google Haberler TR yedeğine geçiliyor: {Symbol}", symbol);
+                        return null;
+                    }
+
+                    throw new DataSourceException(SourceName, "GDELT oran sınırına takıldı (HTTP 429); birkaç saniye sonra yeniden deneyin.");
                 }
 
-                throw new DataSourceException(SourceName, $"GDELT API HTTP {(int)response.StatusCode} döndürdü.");
+                if (!response.IsSuccessStatusCode)
+                {
+                    var statusCode = (int)response.StatusCode;
+                    response.Dispose();
+                    if (_enableRssFallback)
+                    {
+                        _gdeltCooldownUntilUtc = DateTimeOffset.UtcNow.Add(GdeltCooldownDuration);
+                        Logger.LogWarning("GDELT API HTTP {Status} döndürdü; Google Haberler TR yedeğine geçiliyor: {Symbol}", statusCode, symbol);
+                        return null;
+                    }
+
+                    throw new DataSourceException(SourceName, $"GDELT API HTTP {statusCode} döndürdü.");
+                }
+
+                rawJson = await response.Content.ReadAsStringAsync(gdeltCts.Token);
+                response.Dispose();
+                break;
             }
 
-            var rawJson = await response.Content.ReadAsStringAsync(gdeltCts.Token);
             if (string.IsNullOrWhiteSpace(rawJson) || !rawJson.TrimStart().StartsWith('{'))
             {
                 return [];
@@ -262,6 +292,26 @@ public sealed class GdeltNewsProvider : NewsProviderBase
         {
             _rateLimitGate.Release();
         }
+    }
+
+    private TimeSpan ResolveRetryAfterDelay(HttpResponseMessage response)
+    {
+        TimeSpan candidate;
+        if (response.Headers.RetryAfter is { Delta: { } delta } && delta > TimeSpan.Zero)
+        {
+            candidate = delta;
+        }
+        else if (response.Headers.RetryAfter is { Date: { } date })
+        {
+            var diff = date - DateTimeOffset.UtcNow;
+            candidate = diff > TimeSpan.Zero ? diff : _minRequestInterval;
+        }
+        else
+        {
+            candidate = _minRequestInterval > TimeSpan.Zero ? _minRequestInterval : DefaultMinRequestInterval;
+        }
+
+        return candidate > _maxRetryAfterDelay ? _maxRetryAfterDelay : candidate;
     }
 
     private static string BuildQuery(string symbol, StockOption? stock)

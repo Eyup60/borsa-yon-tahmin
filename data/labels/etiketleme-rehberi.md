@@ -44,8 +44,14 @@ toplam 600–800 başlık hedeflenir. Herkesin **aynı kuralla** etiketlemesi, m
 
 ## Çapraz kontrol (NLP-08)
 
-- Yaklaşık 50 başlık **iki kişi tarafından ayrı ayrı** etiketlenir (birbirinin etiketine bakmadan).
-- İki kişinin aynı etiketi verdiği başlıkların oranı (uyum oranı) ve tercihen Cohen's kappa raporlanır.
+- [`data/labels/ortak-50.csv`](ortak-50.csv) dosyasında veritabanındaki gerçek haberlerden seçilmiş 50 etiketsiz başlık yer alır (etiketsiz olduğu için `train-sentiment` eğitimine katılmaz).
+- İki ekip üyesi bu dosyayı kopyalayıp kendi etiketlerini birbirine bakmadan doldurur (ör. `ortak-50-eyup.csv` ve `ortak-50-kadir.csv`).
+- Uyum oranı ve Cohen's kappa değeri aşağıdaki komutla ölçülür:
+
+  ```bash
+  dotnet run --project src/BorsaTahmin.Trainer -- agreement --a data/labels/ortak-50-eyup.csv --b data/labels/ortak-50-kadir.csv
+  ```
+
 - Uyuşmayan başlıklar konuşulur; gerekirse rehberdeki kurallar netleştirilir.
 
 ## Dosyalar ve biçim
@@ -61,18 +67,21 @@ toplam 600–800 başlık hedeflenir. Herkesin **aynı kuralla** etiketlemesi, m
   dotnet run --project src/BorsaTahmin.Trainer -- train-sentiment --data data/labels/eyup.csv --out models
   ```
 
-- Klasördeki tüm etiket dosyalarıyla doğrudan eğitim:
+- Klasördeki gerçek etiket dosyalarıyla doğrudan eğitim (adında `sentetik` geçen ve etiketsiz şablon dosyalar otomatik atlanır):
 
   ```bash
   dotnet run --project src/BorsaTahmin.Trainer -- train-sentiment --data data/labels --out models
   ```
+
+- İsteğe bağlı olarak sentetik örnekleri de eğitime katmak için `--include-synthetic` bayrağı kullanılabilir.
 
 ### Mevcut dosyalar
 
 | Dosya | Başlık | Pozitif | Negatif | Nötr | Not |
 |---|---|---|---|---|---|
 | `eyup.csv` | 200 | 46 | 34 | 120 | 10–12 Aralık 2026 finans RSS başlıkları. Ön etiketler rehber kurallarına göre elle gözden geçirildi. |
-| `kadir.csv` | 200 | 75 | 70 | 55 | BIST hisseleri (THYAO, ASELS, GARAN, AKBNK, BIMAS, XU100) ve Türkiye ekonomisi odaklı etiketli başlıklar. |
+| `sentetik-ornekler.csv` | 200 | 75 | 70 | 55 | **Yapay üretilmiş örnek başlıklar, gerçek haber ve el etiketi değildir.** Varsayılan eğitimden hariç tutulur. |
+| `kadir.csv` | — | — | — | — | Kadir'in kendi gerçek el etiketleri için ayrılmıştır (eklendiğinde bu tabloya işlenecektir). |
 
 ## Dikkat: sınıf dengesizliği
 

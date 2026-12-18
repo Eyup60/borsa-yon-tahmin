@@ -19,17 +19,51 @@ public sealed class SentimentService(ModelStore modelStore) : ISentimentService
     /// <summary>Son eğitimin ayrıntılı test değerlendirmesi (eğitim yapılmadıysa null). Trainer konsola basar.</summary>
     public DuyguDegerlendirmesi? SonDegerlendirme { get; private set; }
 
-    public ModelMetrics TrainAndSaveModel(string dataPath)
+    public ModelMetrics TrainAndSaveModel(string dataPath) =>
+        TrainAndSaveModel(dataPath, [Path.GetFileName(dataPath)]);
+
+    public ModelMetrics TrainAndSaveModel(string dataPath, IReadOnlyList<string>? kaynakDosyalar)
     {
         if (!File.Exists(dataPath))
             throw new FileNotFoundException("Duygu eğitim veri dosyası bulunamadı.", dataPath);
 
         var satirlar = CsvOku(dataPath);
-        return EgitVeKaydet(satirlar);
+        return EgitVeKaydet(satirlar, kaynakDosyalar);
+    }
+
+    /// <summary>
+    /// Etiket klasöründeki eğitim CSV dosyalarını seçer: etiketsiz şablonları (`ortak-*`) her zaman,
+    /// adında `sentetik` geçen dosyaları ise <paramref name="sentetikDahil"/> false iken atlar.
+    /// </summary>
+    public static IReadOnlyList<string> EtiketDosyalariniSec(string klasor, bool sentetikDahil = false)
+    {
+        if (!Directory.Exists(klasor))
+        {
+            return [];
+        }
+
+        return Directory.GetFiles(klasor, "*.csv")
+            .Where(yol =>
+            {
+                var ad = Path.GetFileName(yol);
+                if (ad.StartsWith("ortak-", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                if (!sentetikDahil && ad.Contains("sentetik", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                return true;
+            })
+            .OrderBy(yol => yol, StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     /// <summary>Bellekteki örneklerle doğrudan model eğitir (test ve demo için).</summary>
-    public ModelMetrics EgitVeKaydet(IReadOnlyList<DuyguEgitimSatiri> hamSatirlar)
+    public ModelMetrics EgitVeKaydet(IReadOnlyList<DuyguEgitimSatiri> hamSatirlar, IReadOnlyList<string>? kaynakDosyalar = null)
     {
         if (hamSatirlar.Count < 10)
             throw new ArgumentException("Eğitim için en az 10 etiketli haber başlığı gereklidir.", nameof(hamSatirlar));
@@ -80,7 +114,7 @@ public sealed class SentimentService(ModelStore modelStore) : ISentimentService
         var eval = _ml.MulticlassClassification.Evaluate(tahminler, labelColumnName: "LabelKey");
 
         // NLP-06: karışıklık matrisinden sınıf bazında precision / recall / F1, makro-F1 ve bire karşı hepsi AUC.
-        var degerlendirme = Degerlendir(eval, tahminler, bolunmus);
+        var degerlendirme = Degerlendir(eval, tahminler, bolunmus, kaynakDosyalar, temizSatirlar.Count);
         SonDegerlendirme = degerlendirme;
 
         modelStore.Save(model, bolunmus.TrainSet.Schema, ModelStore.SentimentModel);
@@ -200,7 +234,11 @@ public sealed class SentimentService(ModelStore modelStore) : ISentimentService
     }
 
     private DuyguDegerlendirmesi Degerlendir(
-        MulticlassClassificationMetrics eval, IDataView tahminler, DataOperationsCatalog.TrainTestData bolunmus)
+        MulticlassClassificationMetrics eval,
+        IDataView tahminler,
+        DataOperationsCatalog.TrainTestData bolunmus,
+        IReadOnlyList<string>? kaynakDosyalar,
+        int toplamBaslikSayisi)
     {
         var cm = eval.ConfusionMatrix;
         int k = cm.NumberOfClasses;
@@ -238,7 +276,9 @@ public sealed class SentimentService(ModelStore modelStore) : ISentimentService
             LogLoss: Math.Round(eval.LogLoss, 6),
             Siniflar: adlar,
             SinifSonuclari: sonuclar,
-            KarisiklikMatrisi: matris);
+            KarisiklikMatrisi: matris,
+            KaynakDosyalar: kaynakDosyalar,
+            ToplamBaslikSayisi: toplamBaslikSayisi);
     }
 
     private int SatirSayisi(IDataView veri) =>

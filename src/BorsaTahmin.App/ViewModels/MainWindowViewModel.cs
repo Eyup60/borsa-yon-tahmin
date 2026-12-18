@@ -21,6 +21,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private readonly ModelStore _models;
     private string _modelStatus = "";
+    private readonly bool _isWealthEnabled;
 
     /// <summary>Sol menüde seçili sayfa: 0 Genel Bakış, 1 Model Karşılaştırma, 2 Veri Kaynakları, 3 Profil, 4 Portföy, 5 Varlıklarım, 6 Hesaplamalar.</summary>
     [ObservableProperty]
@@ -66,6 +67,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _repository = repository;
         _messenger = messenger;
         _logger = logger;
+        _isWealthEnabled = options.Value.Features.Wealth;
         AutoRefreshInterval = TimeSpan.FromSeconds(Math.Max(0, options.Value.AutoRefreshSeconds));
 
         // Fiyatlar her yenilendiğinde akıllı uyarılar yalnızca oturum açıkken denetlenir.
@@ -153,6 +155,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private bool _isAlternativeMenuExpanded;
 
     public string AlternativeMenuChevron => IsAlternativeMenuExpanded ? "▾" : "▸";
+
+    public bool IsWealthEnabled => _isWealthEnabled;
 
     [ObservableProperty]
     private bool _isBistWealthMenuActive;
@@ -273,16 +277,22 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             _ = DataSources.LoadAsync();
         }
-        else if (value == 3)
+        else if (value == 3 && !Auth.IsGuest)
         {
             Profile.Load();
         }
-        else if (value == 4)
+        else if (value == 4 && !Auth.IsGuest)
         {
             _ = Portfolio.RefreshAsync();
         }
-        else if (value == 5)
+        else if (value == 5 && !Auth.IsGuest)
         {
+            if (!IsWealthEnabled)
+            {
+                SelectedPageIndex = 0;
+                return;
+            }
+
             Wealth.RefreshSavedCards();
             _ = Wealth.RefreshAsync();
         }
@@ -301,7 +311,15 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private void OpenPortfolio() => SelectedPageIndex = 4;
 
     [RelayCommand]
-    private void OpenWealth() => SelectedPageIndex = 5;
+    private void OpenWealth()
+    {
+        if (!IsWealthEnabled)
+        {
+            return;
+        }
+
+        SelectedPageIndex = 5;
+    }
 
     [RelayCommand]
     private void OpenMethodology() => SelectedPageIndex = 6;
@@ -324,9 +342,18 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private async Task OpenWealthCategoryAsync(string? key)
     {
+        if (!IsWealthEnabled)
+        {
+            return;
+        }
+
         SelectedPageIndex = 5;
         ExpandMenuGroupForKey(key);
-        await Wealth.OpenSectionAsync(key);
+        if (!Auth.IsGuest)
+        {
+            await Wealth.OpenSectionAsync(key);
+        }
+
         SyncWealthMenuActiveState();
     }
 
