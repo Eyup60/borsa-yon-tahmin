@@ -240,6 +240,11 @@ public sealed partial class PredictionPanelViewModel
                 TestPeriodText = $"Zaman sıralı %70 / %15 / %15 bölmesi ({report.TestSayisi} test satırı)";
             }
 
+            if (report.EgitimHaberKapsamaOrani > 0 || report.TestHaberKapsamaOrani > 0)
+            {
+                TestPeriodText += $" · Haber kapsama: Eğitim {report.EgitimHaberKapsamaOrani.ToString("P1", Turkish)} / Test {report.TestHaberKapsamaOrani.ToString("P1", Turkish)}";
+            }
+
             StockRows.Clear();
             if (report.HisseBazliSonuclar is { Count: > 0 })
             {

@@ -1,6 +1,7 @@
 using System.Data;
 using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Entities;
+using BorsaTahmin.Core.Exceptions;
 using BorsaTahmin.Core.Models;
 using BorsaTahmin.Core.Options;
 using BorsaTahmin.Data.Alignment;
@@ -501,5 +502,189 @@ public sealed class SqliteMarketDataRepository(
             .AsNoTracking()
             .OrderBy(x => x.Source)
             .ToListAsync(ct);
+    }
+
+    /// <summary>
+    /// Veritabanındaki tüm haberleri duygu modeliyle toplu puanlar ve her hisse × işlem günü için
+    /// <see cref="DailySentiment"/> (S_d, haber sayısı ve EMA3) değerlerini tek işlemde günceller.
+    /// </summary>
+    public async Task<(int ScoredNewsCount, int UpdatedSentimentDays)> RecalculateDailySentimentsAsync(
+        ISentimentService? sentimentService,
+        bool forceRescore = false,
+        CancellationToken ct = default)
+    {
+        await EnsureInitializedAsync(ct);
+
+        List<NewsItem> allNews;
+        await using (var db = await dbFactory.CreateDbContextAsync(ct))
+        {
+            allNews = await db.News
+                .AsNoTracking()
+                .OrderBy(x => x.TradingDay)
+                .ThenBy(x => x.PublishedAt)
+                .ToListAsync(ct);
+        }
+
+        if (allNews.Count == 0)
+        {
+            return (0, 0);
+        }
+
+        int scoredCount = 0;
+        var modifiedNews = new List<NewsItem>();
+        if (sentimentService is not null)
+        {
+            foreach (var item in allNews)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!forceRescore && item.PPos.HasValue && item.PNeg.HasValue)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var pred = sentimentService.PredictSentiment(item.Headline);
+                    item.PredictedLabel = pred.Label;
+                    item.PPos = pred.PPos;
+                    item.PNeg = pred.PNeg;
+                    item.PNeu = pred.PNeu;
+                    modifiedNews.Add(item);
+                    scoredCount++;
+                }
+                catch (ModelNotFoundException)
+                {
+                    break;
+                }
+            }
+
+            foreach (var chunk in modifiedNews.Chunk(500))
+            {
+                await UpdateNewsSentimentsAsync(chunk, ct);
+            }
+        }
+
+        var generalByDay = new Dictionary<DateOnly, List<NewsItem>>();
+        var stockByDay = new Dictionary<(string Symbol, DateOnly Day), List<NewsItem>>();
+        foreach (var item in allNews)
+        {
+            if (string.IsNullOrWhiteSpace(item.Symbol))
+            {
+                if (!generalByDay.TryGetValue(item.TradingDay, out var genList))
+                {
+                    genList = [];
+                    generalByDay[item.TradingDay] = genList;
+                }
+
+                genList.Add(item);
+            }
+            else
+            {
+                var key = (item.Symbol.Trim().ToUpperInvariant(), item.TradingDay);
+                if (!stockByDay.TryGetValue(key, out var symList))
+                {
+                    symList = [];
+                    stockByDay[key] = symList;
+                }
+
+                symList.Add(item);
+            }
+        }
+
+        var nonIndexSymbols = options.Value.Stocks
+            .Where(s => !s.IsIndex && !string.IsNullOrWhiteSpace(s.Symbol))
+            .Select(s => s.Symbol.Trim().ToUpperInvariant())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var activeKeys = new HashSet<(string Symbol, DateOnly Day)>();
+        var computedSentiments = new List<DailySentiment>();
+
+        foreach (var symbol in nonIndexSymbols)
+        {
+            var days = stockByDay.Keys
+                .Where(k => string.Equals(k.Symbol, symbol, StringComparison.OrdinalIgnoreCase))
+                .Select(k => k.Day)
+                .Concat(generalByDay.Keys)
+                .Distinct()
+                .OrderBy(d => d)
+                .ToList();
+
+            double? prevEma = null;
+            foreach (var day in days)
+            {
+                var dayItems = new List<NewsItem>();
+                if (stockByDay.TryGetValue((symbol, day), out var symItems))
+                {
+                    dayItems.AddRange(symItems);
+                }
+
+                if (generalByDay.TryGetValue(day, out var genItems))
+                {
+                    dayItems.AddRange(genItems);
+                }
+
+                if (dayItems.Count == 0)
+                {
+                    continue;
+                }
+
+                double sumDiff = 0.0;
+                foreach (var n in dayItems)
+                {
+                    float pPos = n.PPos ?? 0f;
+                    float pNeg = n.PNeg ?? 0f;
+                    sumDiff += (pPos - pNeg);
+                }
+
+                double score = Math.Round(Math.Clamp(sumDiff / dayItems.Count, -1.0, 1.0), 6);
+                double ema3 = prevEma.HasValue
+                    ? Math.Round((0.5 * score) + (0.5 * prevEma.Value), 6)
+                    : score;
+                prevEma = ema3;
+
+                activeKeys.Add((symbol, day));
+                computedSentiments.Add(new DailySentiment
+                {
+                    Symbol = symbol,
+                    TradingDay = day,
+                    Score = score,
+                    NewsCount = dayItems.Count,
+                    Ema3 = ema3
+                });
+            }
+        }
+
+        await using var writeDb = await dbFactory.CreateDbContextAsync(ct);
+        var existingRows = await writeDb.DailySentiments.ToListAsync(ct);
+        var existingMap = existingRows.ToDictionary(x => (x.Symbol.ToUpperInvariant(), x.TradingDay));
+
+        if (forceRescore)
+        {
+            var obsolete = existingRows
+                .Where(x => !activeKeys.Contains((x.Symbol.ToUpperInvariant(), x.TradingDay)))
+                .ToList();
+            if (obsolete.Count > 0)
+            {
+                writeDb.DailySentiments.RemoveRange(obsolete);
+            }
+        }
+
+        foreach (var entry in computedSentiments)
+        {
+            if (existingMap.TryGetValue((entry.Symbol, entry.TradingDay), out var current))
+            {
+                current.Score = entry.Score;
+                current.NewsCount = entry.NewsCount;
+                current.Ema3 = entry.Ema3;
+            }
+            else
+            {
+                writeDb.DailySentiments.Add(entry);
+            }
+        }
+
+        await writeDb.SaveChangesAsync(ct);
+        return (scoredCount, computedSentiments.Count);
     }
 }

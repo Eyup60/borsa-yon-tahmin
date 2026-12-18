@@ -51,6 +51,12 @@ public static class DataServiceCollectionExtensions
             .AddHttpMessageHandler<HttpRetryHandler>();
         services.AddHttpClient<GlobalAssetPriceProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
             .AddHttpMessageHandler<HttpRetryHandler>();
+        services.AddHttpClient<HistoricalNewsBackfillService>(client => client.Timeout = TimeSpan.FromSeconds(25))
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                AutomaticDecompression = DecompressionMethods.All
+            })
+            .AddHttpMessageHandler<HttpRetryHandler>();
 
         services.AddSingleton<IPriceProvider>(sp => sp.GetRequiredService<YahooPriceProvider>());
         services.AddSingleton<INewsProvider>(sp => sp.GetRequiredService<RssNewsProvider>());

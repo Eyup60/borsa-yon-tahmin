@@ -263,10 +263,15 @@ public sealed partial class DataSourcesViewModel : ViewModelBase
             if (ok && result is not null)
             {
                 LastUpdatedAt = DateTime.Now;
-                LastSummaryText = string.Format(
-                    Turkish,
-                    "Arşiv: +{0} yeni haber aktarıldı, {1} tekrar atlandı, {2} hatalı satır.",
-                    result.InsertedCount, result.SkippedDuplicateCount, result.ErrorCount);
+                LastSummaryText = result.UpdatedSentimentDays > 0
+                    ? string.Format(
+                        Turkish,
+                        "Arşiv: +{0} yeni haber aktarıldı, {1} tekrar atlandı, {2} hatalı satır, {3} gün duygu skoru güncellendi.",
+                        result.InsertedCount, result.SkippedDuplicateCount, result.ErrorCount, result.UpdatedSentimentDays)
+                    : string.Format(
+                        Turkish,
+                        "Arşiv: +{0} yeni haber aktarıldı, {1} tekrar atlandı, {2} hatalı satır.",
+                        result.InsertedCount, result.SkippedDuplicateCount, result.ErrorCount);
                 StatusMessage = result.ErrorCount == 0
                     ? "Haber arşivi başarıyla içe aktarıldı."
                     : $"Haber arşivi içe aktarıldı ({result.ErrorCount} hatalı satır atlandı).";
