@@ -60,7 +60,7 @@
                                     <Ellipse Width="8" Height="8" Fill="{StaticResource LimeBrush}" VerticalAlignment="Top" Margin="0,5,0,0" />
                                     <StackPanel Grid.Column="1" Spacing="2">
                                         <TextBlock Text="Authenticator 2FA &amp; Kurtarma" FontSize="13" FontWeight="SemiBold" />
-                                        <TextBlock Text="Tek seferlik QR eşleştirme, 6 haneli TOTP ve tek kullanımlık kodlar"
+                                        <TextBlock Text="Profil ekranından isteğe bağlı QR eşleştirme, 6 haneli TOTP ve kurtarma kodları"
                                                    Classes="muted" FontSize="11" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </Grid>
@@ -144,6 +144,11 @@
                                     Command="{Binding SubmitCommand}"
                                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                     Height="40" FontSize="14" />
+
+                            <Button Classes="secondary" Content="Misafir olarak devam et"
+                                    Command="{Binding ContinueAsGuestCommand}"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                    Height="36" FontSize="13" />
 
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4" Margin="0,2,0,0">
                                 <TextBlock Text="{Binding SwitchPromptText}" Classes="muted" FontSize="13" VerticalAlignment="Center" />
