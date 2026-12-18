@@ -6,18 +6,6 @@
 
 ---
 
-## Ekran Görüntüleri
-
-> **Not:** Aşağıdaki ekran görüntüleri otomatik arayüz çizim testleriyle oluşturulmuştur; gösterilen hisse fiyatları, haber örnekleri ve grafik değerleri test verisidir (gerçek canlı piyasa verisi değildir).
-
-| Giriş Ekranı | Genel Bakış |
-|---|---|
-| ![Giriş Ekranı](assets/giris.png) | ![Genel Bakış](assets/genel-bakis.png) |
-| **Model Karşılaştırma** | **Veri Kaynakları** |
-| ![Model Karşılaştırma](assets/model-karsilastirma.png) | ![Veri Kaynakları](assets/veri-kaynaklari.png) |
-
----
-
 ## Temel Özellikler
 
 ### 1. Yerel Hesap, Misafir Girişi ve İsteğe Bağlı İki Aşamalı Doğrulama (QR 2FA)
