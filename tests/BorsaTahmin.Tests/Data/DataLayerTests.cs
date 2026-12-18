@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Text;
 using BorsaTahmin.App;
+using BorsaTahmin.App.ViewModels;
 using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Entities;
 using BorsaTahmin.Core.Models;
@@ -186,6 +187,9 @@ public sealed class DataLayerTests
         await using var verify = new BorsaDbContext(dbOptions);
         var applied = (await verify.Database.GetAppliedMigrationsAsync(ct)).ToList();
         Assert.Contains("20261218075500_InitialCreate", applied);
+        Assert.Contains("20261218083000_AddMoreBistStocks", applied);
+        Assert.Contains("20261218100000_AddMultiAssetWealth", applied);
+        Assert.Equal(16, await verify.Stocks.CountAsync(ct));
     }
 
     [Fact]
@@ -638,6 +642,101 @@ public sealed class DataLayerTests
         }
         finally
         {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task EnsureInitializedAsync_TamSemaEnsureCreatedVeritabanindaHataVermez()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var conn = new SqliteConnection("Data Source=:memory:");
+        await conn.OpenAsync(ct);
+
+        var dbOptions = new DbContextOptionsBuilder<BorsaDbContext>().UseSqlite(conn).Options;
+        await using (var init = new BorsaDbContext(dbOptions))
+        {
+            await init.Database.EnsureCreatedAsync(ct);
+        }
+
+        var appOptions = Options.Create(new AppOptions
+        {
+            Stocks = [new StockOption { Symbol = "THYAO", Name = "Türk Hava Yolları", Aliases = ["THY"] }]
+        });
+        var repo = new SqliteMarketDataRepository(new SimpleFactory(dbOptions), appOptions);
+
+        await repo.EnsureInitializedAsync(ct);
+
+        await using var verify = new BorsaDbContext(dbOptions);
+        var applied = (await verify.Database.GetAppliedMigrationsAsync(ct)).ToList();
+        Assert.Equal(3, applied.Count);
+        Assert.Contains("20261218075500_InitialCreate", applied);
+        Assert.Contains("20261218083000_AddMoreBistStocks", applied);
+        Assert.Contains("20261218100000_AddMultiAssetWealth", applied);
+    }
+
+    [Fact]
+    public async Task TemizBilgisayardaIlkAcilis_MigrationSeedVePaketModelleriYuklenir()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tempDir = Path.Combine(Path.GetTempPath(), $"borsa-temiz-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var prevUserDataDir = Environment.GetEnvironmentVariable("Borsa__UserDataDirectory");
+        var prevModelsDir = Environment.GetEnvironmentVariable("Borsa__ModelsDirectory");
+
+        try
+        {
+            Environment.SetEnvironmentVariable("Borsa__UserDataDirectory", tempDir);
+
+            // 1. Tamamen boş veri klasörüyle açılış: migration + seed + MainWindowViewModel çökmeden kurulmalı.
+            using (var host = AppHost.Build())
+            {
+                await AppHost.InitializeDatabaseAsync(host, ct);
+
+                var dbFactory = host.Services.GetRequiredService<IDbContextFactory<BorsaDbContext>>();
+                await using var db = await dbFactory.CreateDbContextAsync(ct);
+                var applied = (await db.Database.GetAppliedMigrationsAsync(ct)).ToList();
+                Assert.Contains("20261218075500_InitialCreate", applied);
+                Assert.Contains("20261218083000_AddMoreBistStocks", applied);
+                Assert.Contains("20261218100000_AddMultiAssetWealth", applied);
+
+                var stocks = await db.Stocks.ToListAsync(ct);
+                Assert.Equal(16, stocks.Count);
+                Assert.True(File.Exists(Path.Combine(tempDir, "borsa.db")));
+
+                var mainVm = host.Services.GetRequiredService<MainWindowViewModel>();
+                Assert.NotNull(mainVm);
+                Assert.NotEmpty(mainVm.StatusText);
+            }
+
+            // 2. App projesinin çıktı klasörüne kopyalanan paket modellerinin varlığını ve yüklenebildiğini doğrula
+            // (Test projesinin kendi çıktısından ExcludeBundledModelsFromTestOutput ile models/ temizlenir).
+            var repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+            var appConfig = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar)).Parent?.Name ?? "Release";
+            var appBundledModelsDir = Path.Combine(repoRoot, "src", "BorsaTahmin.App", "bin", appConfig, "net10.0", "models");
+            Assert.True(Directory.Exists(appBundledModelsDir), $"App models klasörü bulunamadı: {appBundledModelsDir}");
+
+            Environment.SetEnvironmentVariable("Borsa__ModelsDirectory", appBundledModelsDir);
+            using var hostWithModels = AppHost.Build();
+            var modelStore = hostWithModels.Services.GetRequiredService<ModelStore>();
+            Assert.True(modelStore.HasModel(ModelStore.SentimentModel));
+            Assert.True(modelStore.HasModel(ModelStore.DirectionModelA));
+            Assert.True(modelStore.HasModel(ModelStore.DirectionModelB));
+            Assert.True(modelStore.HasModel(ModelStore.SentimentMetrics));
+            Assert.True(modelStore.HasModel(ModelStore.DirectionMetrics));
+
+            var sentiment = hostWithModels.Services.GetRequiredService<ISentimentService>();
+            var pred = sentiment.PredictSentiment("BIST 100 günü yükselişle tamamladı");
+            Assert.InRange(pred.PPos + pred.PNeg + pred.PNeu, 0.98f, 1.02f);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("Borsa__UserDataDirectory", prevUserDataDir);
+            Environment.SetEnvironmentVariable("Borsa__ModelsDirectory", prevModelsDir);
             SqliteConnection.ClearAllPools();
             if (Directory.Exists(tempDir))
             {
