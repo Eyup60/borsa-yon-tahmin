@@ -44,8 +44,14 @@ toplam 600–800 başlık hedeflenir. Herkesin **aynı kuralla** etiketlemesi, m
 
 ## Çapraz kontrol (NLP-08)
 
-- Yaklaşık 50 başlık **iki kişi tarafından ayrı ayrı** etiketlenir (birbirinin etiketine bakmadan).
-- İki kişinin aynı etiketi verdiği başlıkların oranı (uyum oranı) ve tercihen Cohen's kappa raporlanır.
+- [`data/labels/ortak-50.csv`](ortak-50.csv) dosyasında veritabanındaki gerçek haberlerden seçilmiş 50 etiketsiz başlık yer alır (etiketsiz olduğu için `train-sentiment` eğitimine katılmaz).
+- İki ekip üyesi bu dosyayı kopyalayıp kendi etiketlerini birbirine bakmadan doldurur (ör. `ortak-50-eyup.csv` ve `ortak-50-kadir.csv`).
+- Uyum oranı ve Cohen's kappa değeri aşağıdaki komutla ölçülür:
+
+  ```bash
+  dotnet run --project src/BorsaTahmin.Trainer -- agreement --a data/labels/ortak-50-eyup.csv --b data/labels/ortak-50-kadir.csv
+  ```
+
 - Uyuşmayan başlıklar konuşulur; gerekirse rehberdeki kurallar netleştirilir.
 
 ## Dosyalar ve biçim
