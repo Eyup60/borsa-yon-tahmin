@@ -759,4 +759,86 @@ public sealed class DataLayerTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             responder(request, cancellationToken);
     }
+
+    [Fact]
+    public async Task BistTradingCalendar_Xu100VerisindeBulunmayanHaftaIciGunu_TatilSayilirVeGelecekYedekTakvimeGecer()
+    {
+        // 16 Aralık 2026 Çarşamba günü normalde hafta içidir, ancak XU100 serisinde yoksa o gün tatil/kapalı sayılmalı.
+        var xu100Days = new HashSet<DateOnly>
+        {
+            new(2026, 12, 14), // Pazartesi
+            new(2026, 12, 15), // Salı
+            // 16 Aralık Çarşamba yok
+            new(2026, 12, 17), // Perşembe
+            new(2026, 12, 18), // Cuma
+        };
+
+        Assert.False(BorsaTahmin.Core.Calendar.BistTradingCalendar.IsTradingDay(new DateOnly(2026, 12, 16), xu100Days));
+        Assert.False(BistTradingCalendar.IsTradingDay(new DateOnly(2026, 12, 16), xu100Days));
+        Assert.False(BorsaTahmin.ML.Features.BistIslemTakvimi.IsTradingDay(new DateOnly(2026, 12, 16), xu100Days));
+
+        // Salı kapanış sonrası (18:10) haber ve ertesi işlem günü Perşembe (17.12) olmalı
+        Assert.Equal(
+            new DateOnly(2026, 12, 17),
+            BistTradingCalendar.AlignNewsPublishTime(new DateTime(2026, 12, 15, 18, 10, 0), new TimeOnly(18, 0), xu100Days));
+        Assert.Equal(
+            new DateOnly(2026, 12, 17),
+            BorsaTahmin.ML.Features.BistIslemTakvimi.ErtesiIslemGunu(new DateOnly(2026, 12, 15), xu100Days));
+
+        // Veride henüz olmayan gelecek hafta içi (21.12 Pazartesi) hafta içi + resmî tatil kuralıyla açık sayılmalı
+        Assert.True(BorsaTahmin.Core.Calendar.BistTradingCalendar.IsTradingDay(new DateOnly(2026, 12, 21), xu100Days));
+        Assert.Equal(
+            new DateOnly(2026, 12, 21),
+            BorsaTahmin.ML.Features.BistIslemTakvimi.ErtesiIslemGunu(new DateOnly(2026, 12, 18), xu100Days));
+
+        // DataSyncService NewsCutoffTime ve XU100 takvimini senkronizasyonda uygulamalı
+        var ct = TestContext.Current.CancellationToken;
+        await using var conn = new SqliteConnection("Data Source=:memory:");
+        await conn.OpenAsync(ct);
+
+        var dbOptions = new DbContextOptionsBuilder<BorsaDbContext>().UseSqlite(conn).Options;
+        var appOptions = Options.Create(new AppOptions
+        {
+            NewsCutoffTime = new TimeOnly(17, 30),
+            Stocks =
+            [
+                new StockOption { Symbol = "THYAO", Name = "Türk Hava Yolları", Aliases = ["THY"] },
+                new StockOption { Symbol = "XU100", Name = "BIST 100", IsIndex = true, Aliases = ["BIST"] },
+            ]
+        });
+        var repo = new SqliteMarketDataRepository(new SimpleFactory(dbOptions), appOptions);
+        await repo.EnsureInitializedAsync(ct);
+
+        var priceProvider = Substitute.For<IPriceProvider>();
+        priceProvider.SourceName.Returns("Yahoo Finance");
+        priceProvider.FetchPricesAsync("XU100", Arg.Any<DateOnly?>(), Arg.Any<CancellationToken>())
+            .Returns(xu100Days.Select(d => new PriceBar { Symbol = "XU100", Date = d, Open = 10000, High = 10050, Low = 9950, Close = 10020, AdjClose = 10020, Volume = 1000000 }).ToList());
+        priceProvider.FetchPricesAsync("THYAO", Arg.Any<DateOnly?>(), Arg.Any<CancellationToken>())
+            .Returns([new PriceBar { Symbol = "THYAO", Date = new DateOnly(2026, 12, 15), Open = 300, High = 305, Low = 298, Close = 304, AdjClose = 304, Volume = 1000 }]);
+
+        var newsProvider = Substitute.For<INewsProvider>();
+        newsProvider.SourceName.Returns("RSS");
+        newsProvider.FetchNewsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns([
+                new NewsItem
+                {
+                    Symbol = "THYAO",
+                    PublishedAt = new DateTime(2026, 12, 15, 17, 45, 0),
+                    TradingDay = new DateOnly(2026, 12, 15),
+                    Headline = "THYAO yeni hat açılışını duyurdu",
+                    Source = "RSS",
+                    Url = "https://example.com/xu100-takvim-test"
+                }
+            ]);
+
+        var sentiment = Substitute.For<ISentimentService>();
+        sentiment.PredictSentiment(Arg.Any<string>()).Returns(new SentimentResult(Sentiment.Pozitif, 0.7f, 0.1f, 0.2f));
+        var sync = new DataSyncService(repo, priceProvider, [newsProvider], sentiment, appOptions, NullLogger<DataSyncService>.Instance);
+
+        await sync.SyncAsync(ct: ct);
+
+        var saved = await repo.GetRecentNewsAsync("THYAO", 5, ct);
+        Assert.Single(saved);
+        Assert.Equal(new DateOnly(2026, 12, 17), saved[0].TradingDay);
+    }
 }

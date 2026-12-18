@@ -35,17 +35,26 @@ public sealed class NewsArchiveImporter(
 
         await repository.EnsureInitializedAsync(ct);
 
+        var xu100Symbol = options.Value.Stocks.FirstOrDefault(s => s.IsIndex)?.Symbol ?? "XU100";
+        var xu100Bars = await repository.GetPricesAsync(xu100Symbol, new DateOnly(2020, 1, 1), ct);
+        IReadOnlySet<DateOnly>? xu100TradingDays = xu100Bars.Count > 0
+            ? xu100Bars.Select(b => b.Date).ToHashSet()
+            : null;
+
         var ext = Path.GetExtension(filePath).ToLowerInvariant();
         var (items, errorCount) = ext == ".json"
-            ? await ParseJsonAsync(filePath, ct)
-            : await ParseCsvAsync(filePath, ct);
+            ? await ParseJsonAsync(filePath, xu100TradingDays, ct)
+            : await ParseCsvAsync(filePath, xu100TradingDays, ct);
 
         int inserted = await repository.InsertNewNewsAsync(items, ct);
         int duplicates = Math.Max(0, items.Count - inserted);
         return new ArchiveImportResult(inserted, duplicates, errorCount);
     }
 
-    private async Task<(List<NewsItem> Items, int Errors)> ParseJsonAsync(string filePath, CancellationToken ct)
+    private async Task<(List<NewsItem> Items, int Errors)> ParseJsonAsync(
+        string filePath,
+        IReadOnlySet<DateOnly>? xu100TradingDays,
+        CancellationToken ct)
     {
         var items = new List<NewsItem>();
         int errors = 0;
@@ -80,7 +89,7 @@ public sealed class NewsArchiveImporter(
                 {
                     Symbol = symbol,
                     PublishedAt = dt,
-                    TradingDay = BistTradingCalendar.AlignNewsPublishTime(dt, options.Value.NewsCutoffTime),
+                    TradingDay = BistTradingCalendar.AlignNewsPublishTime(dt, options.Value.NewsCutoffTime, xu100TradingDays),
                     Headline = headline,
                     Source = source,
                     Url = url
@@ -95,7 +104,10 @@ public sealed class NewsArchiveImporter(
         return (items, errors);
     }
 
-    private async Task<(List<NewsItem> Items, int Errors)> ParseCsvAsync(string filePath, CancellationToken ct)
+    private async Task<(List<NewsItem> Items, int Errors)> ParseCsvAsync(
+        string filePath,
+        IReadOnlySet<DateOnly>? xu100TradingDays,
+        CancellationToken ct)
     {
         var items = new List<NewsItem>();
         int errors = 0;
@@ -136,7 +148,7 @@ public sealed class NewsArchiveImporter(
             {
                 Symbol = symbol,
                 PublishedAt = dt,
-                TradingDay = BistTradingCalendar.AlignNewsPublishTime(dt, options.Value.NewsCutoffTime),
+                TradingDay = BistTradingCalendar.AlignNewsPublishTime(dt, options.Value.NewsCutoffTime, xu100TradingDays),
                 Headline = headline,
                 Source = source,
                 Url = url

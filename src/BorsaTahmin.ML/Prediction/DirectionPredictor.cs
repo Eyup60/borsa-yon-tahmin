@@ -217,7 +217,10 @@ public sealed class DirectionPredictor : IDirectionPredictor
         float olasilik = cikti.PredictedLabel ? cikti.Probability : 1f - cikti.Probability;
 
         // ZS-06 & UC-3: Hedef tarih girilen gün değil, BIST takvimine göre ertesi işlem günüdür (Cuma -> Pazartesi).
-        var hedefIslemGunu = BistIslemTakvimi.ErtesiIslemGunu(date);
+        var xu100TakvimGunleri = (xu100Fiyatlar is { Count: > 0 } ? xu100Fiyatlar : fiyatlar)
+            .Select(p => p.Date)
+            .ToHashSet();
+        var hedefIslemGunu = BistIslemTakvimi.ErtesiIslemGunu(date, xu100TakvimGunleri);
 
         await _repository.SavePredictionAsync(new BorsaTahmin.Core.Entities.Prediction
         {

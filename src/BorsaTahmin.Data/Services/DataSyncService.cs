@@ -100,6 +100,13 @@ public sealed class DataSyncService(
             RecordCount = priceRecordCount
         }, ct);
 
+        // 1b. VR-08: Gözlemlenen XU100 işlem günü takvimini haber hizalaması için hazırla.
+        var xu100Symbol = stocks.FirstOrDefault(s => s.IsIndex)?.Symbol ?? "XU100";
+        var xu100Bars = await repository.GetPricesAsync(xu100Symbol, new DateOnly(2020, 1, 1), ct);
+        IReadOnlySet<DateOnly>? xu100TradingDays = xu100Bars.Count > 0
+            ? xu100Bars.Select(b => b.Date).ToHashSet()
+            : null;
+
         // 2. Haberleri paralel çek (RSS, KAP, GDELT) — %45..%80
         var providerList = newsProviders.ToList();
         var nonIndexStocks = stocks.Where(s => !s.IsIndex).ToList();
@@ -128,7 +135,7 @@ public sealed class DataSyncService(
 
                 if (res.Items.Count > 0)
                 {
-                    totalNewNews += await SaveAndTrackNewsAsync(res.Items, nonIndexStocks, affectedDays, ct);
+                    totalNewNews += await SaveAndTrackNewsAsync(res.Items, nonIndexStocks, affectedDays, xu100TradingDays, ct);
                 }
 
                 if (res.Warnings.Count > 0)
@@ -292,11 +299,20 @@ public sealed class DataSyncService(
         IReadOnlyList<NewsItem> items,
         IReadOnlyList<StockOption> stocks,
         HashSet<(string Symbol, DateOnly Day)> affectedDays,
+        IReadOnlySet<DateOnly>? xu100TradingDays,
         CancellationToken ct)
     {
         if (items.Count == 0)
         {
             return 0;
+        }
+
+        foreach (var candidate in items)
+        {
+            candidate.TradingDay = BistTradingCalendar.AlignNewsPublishTime(
+                candidate.PublishedAt,
+                options.Value.NewsCutoffTime,
+                xu100TradingDays);
         }
 
         var insertedItems = await repository.InsertAndReturnNewNewsAsync(items, ct);
