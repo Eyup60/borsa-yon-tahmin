@@ -7,6 +7,6 @@
     <LangVersion>latest</LangVersion>
     <Deterministic>true</Deterministic>
     <NeutralLanguage>tr-TR</NeutralLanguage>
-    <Authors>İleri Programlama Grup 11</Authors>
+    <Authors>Borsa Yön Tahmin</Authors>
   </PropertyGroup>
 </Project>

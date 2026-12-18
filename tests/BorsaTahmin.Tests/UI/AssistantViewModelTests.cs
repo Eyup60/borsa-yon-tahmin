@@ -309,10 +309,10 @@ public sealed class AssistantViewModelTests
             var auth = new AuthViewModel(new LocalAuthService(wrapped, NullLogger<LocalAuthService>.Instance), settings, NullLogger<AuthViewModel>.Instance)
             {
                 IsAuthenticated = true,
-                CurrentUserEmail = "eyupsnsr@gmail.com",
+                CurrentUserEmail = "test@borsa.local",
             };
             var portfolioService = new LocalPortfolioService(wrapped, NullLogger<LocalPortfolioService>.Instance);
-            await portfolioService.SaveCardAsync("eyupsnsr@gmail.com", new PaymentCardInput("Eyüp Sansar", "4532 1111 2222 4444", "09/29", "123", "Maaş Kartım"), Ct);
+            await portfolioService.SaveCardAsync("test@borsa.local", new PaymentCardInput("Eyüp Sansar", "4532 1111 2222 4444", "09/29", "123", "Maaş Kartım"), Ct);
 
             var stockList = new StockListViewModel(messenger, repo, settings, wrapped, NullLogger<StockListViewModel>.Instance);
             var portfolio = new PortfolioViewModel(messenger, auth, portfolioService, stockList, wrapped, NullLogger<PortfolioViewModel>.Instance, wealthRepo);

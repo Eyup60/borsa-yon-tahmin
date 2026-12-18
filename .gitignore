@@ -30,3 +30,9 @@ appsettings.Development.json
 appsettings.Local.json
 *.secrets.json
 .env
+users.json
+portfolios.json
+user-settings.json
+auth-master.key
+wealth-key.bin
+logs/

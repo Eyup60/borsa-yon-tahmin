@@ -4,7 +4,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <RootNamespace>BorsaTahmin.App</RootNamespace>
-    <UserSecretsId>borsatahmin-grup11</UserSecretsId>
+    <UserSecretsId>borsatahmin-app</UserSecretsId>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>

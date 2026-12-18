@@ -139,7 +139,7 @@ public sealed class WealthViewTests : IDisposable
         Assert.False(wealthVm.IsError);
         Assert.Equal("25", wealthVm.Holdings.First(h => h.Symbol == "XAU_GR").QuantityText);
         Assert.Single(wealthVm.SavedCards);
-        Assert.Single(portfolioService.GetPortfolio("eyupsnsr@gmail.com").Cards);
+        Assert.Single(portfolioService.GetPortfolio("test@borsa.local").Cards);
         Assert.Contains("Visa •••• 3333", wealthVm.Transactions[0].Notes);
 
         // Kripto alımında kayıtlı kartın seçilip kullanılması
@@ -269,7 +269,7 @@ public sealed class WealthViewTests : IDisposable
         var quoteService = Substitute.For<IMultiAssetQuoteService>();
 
         await wealthRepo.EnsureSeedCatalogAsync(ct);
-        var defaultPortfolio = await wealthRepo.EnsureDefaultPortfolioAsync("eyupsnsr@gmail.com", ct);
+        var defaultPortfolio = await wealthRepo.EnsureDefaultPortfolioAsync("test@borsa.local", ct);
         var assets = (await wealthRepo.GetAssetsAsync(ct)).ToDictionary(a => a.Symbol, StringComparer.OrdinalIgnoreCase);
 
         await wealthRepo.UpsertAssetQuotesAsync([
@@ -291,7 +291,7 @@ public sealed class WealthViewTests : IDisposable
         }, ct);
 
         var baseMain = TestServices.CreateMainWindowViewModel(TestServices.CreateRepository(), opt, isAuthenticated: true);
-        baseMain.Auth.CurrentUserEmail = "eyupsnsr@gmail.com";
+        baseMain.Auth.CurrentUserEmail = "test@borsa.local";
         var portfolioService = new LocalPortfolioService(wrapped, NullLogger<LocalPortfolioService>.Instance);
         var messenger = new WeakReferenceMessenger();
         var portfolioVm = new PortfolioViewModel(messenger, baseMain.Auth, portfolioService, baseMain.StockList, wrapped, NullLogger<PortfolioViewModel>.Instance, wealthRepo);
@@ -364,7 +364,7 @@ public sealed class WealthViewTests : IDisposable
         ], ct);
 
         var baseMain = TestServices.CreateMainWindowViewModel(TestServices.CreateRepository(), opt, isAuthenticated: true);
-        baseMain.Auth.CurrentUserEmail = "eyupsnsr@gmail.com";
+        baseMain.Auth.CurrentUserEmail = "test@borsa.local";
         var portfolioService = new LocalPortfolioService(wrapped, NullLogger<LocalPortfolioService>.Instance);
         var messenger = new WeakReferenceMessenger();
         var portfolioVm = new PortfolioViewModel(messenger, baseMain.Auth, portfolioService, baseMain.StockList, wrapped, NullLogger<PortfolioViewModel>.Instance, wealthRepo);
@@ -457,7 +457,7 @@ public sealed class WealthViewTests : IDisposable
         var quoteService = Substitute.For<IMultiAssetQuoteService>();
 
         await wealthRepo.EnsureSeedCatalogAsync(ct);
-        var portfolio = await wealthRepo.EnsureDefaultPortfolioAsync("eyupsnsr@gmail.com", ct);
+        var portfolio = await wealthRepo.EnsureDefaultPortfolioAsync("test@borsa.local", ct);
         var assets = (await wealthRepo.GetAssetsAsync(ct)).ToDictionary(a => a.Symbol, StringComparer.OrdinalIgnoreCase);
 
         await wealthRepo.UpsertFxRatesAsync([
@@ -508,13 +508,13 @@ public sealed class WealthViewTests : IDisposable
 
         await wealthRepo.AddLiabilityAsync(new WealthLiability
         {
-            UserEmail = "eyupsnsr@gmail.com", PortfolioId = portfolio.Id, Title = "Konut Kredisi",
+            UserEmail = "test@borsa.local", PortfolioId = portfolio.Id, Title = "Konut Kredisi",
             Currency = "TRY", PrincipalAmount = 150_000m, InterestRate = 3.19m, RemainingInstallments = 24,
             MonthlyPayment = 8_500m, NextPaymentDate = DateOnly.FromDateTime(DateTime.Today.AddMonths(1))
         }, ct);
 
         var baseMain = TestServices.CreateMainWindowViewModel(TestServices.CreateRepository(), opt, isAuthenticated: true);
-        baseMain.Auth.CurrentUserEmail = "eyupsnsr@gmail.com";
+        baseMain.Auth.CurrentUserEmail = "test@borsa.local";
         var portfolioService = new LocalPortfolioService(wrapped, NullLogger<LocalPortfolioService>.Instance);
         var messenger = new WeakReferenceMessenger();
         var portfolioVm = new PortfolioViewModel(messenger, baseMain.Auth, portfolioService, baseMain.StockList, wrapped, NullLogger<PortfolioViewModel>.Instance, wealthRepo);
@@ -572,26 +572,26 @@ public sealed class WealthViewTests : IDisposable
         var authService = new LocalAuthService(wrapped, NullLogger<LocalAuthService>.Instance);
         var settings = new JsonUserSettingsStore(wrapped, NullLogger<JsonUserSettingsStore>.Instance);
         var authVm = new AuthViewModel(authService, settings, NullLogger<AuthViewModel>.Instance);
-        await authService.RegisterAsync("eyupsnsr@gmail.com", "Sifre123!", ct);
-        authVm.CurrentUserEmail = "eyupsnsr@gmail.com";
+        await authService.RegisterAsync("test@borsa.local", "Sifre123!", ct);
+        authVm.CurrentUserEmail = "test@borsa.local";
         authVm.IsAuthenticated = true;
 
         var wealthRepo = new SqliteWealthRepository(new SimpleFactory(dbOptions), wrapped);
         var apiStore = new SecureApiConnectionStore(new SimpleFactory(dbOptions), wrapped);
         var portfolioService = new LocalPortfolioService(wrapped, NullLogger<LocalPortfolioService>.Instance);
 
-        await apiStore.SaveConnectionAsync("eyupsnsr@gmail.com", "Binance", ApiConnectionScope.UserExchangeReadOnly, "USER_KEY_1234", "USER_SEC", true, ct);
-        await apiStore.SaveConnectionAsync("eyupsnsr@gmail.com", "TCMB_EVDS_API_KEY", ApiConnectionScope.SystemProvider, "SYS_KEY_9999", null, true, ct);
+        await apiStore.SaveConnectionAsync("test@borsa.local", "Binance", ApiConnectionScope.UserExchangeReadOnly, "USER_KEY_1234", "USER_SEC", true, ct);
+        await apiStore.SaveConnectionAsync("test@borsa.local", "TCMB_EVDS_API_KEY", ApiConnectionScope.SystemProvider, "SYS_KEY_9999", null, true, ct);
 
         var profile = new ProfileViewModel(authVm, authService, settings, wrapped, NullLogger<ProfileViewModel>.Instance, portfolioService, wealthRepo, apiStore);
         profile.RequestDeleteAccountCommand.Execute(null);
         await profile.ConfirmDeleteAccountCommand.ExecuteAsync(ct);
 
-        Assert.False(authService.UserExists("eyupsnsr@gmail.com"));
-        Assert.Empty(await wealthRepo.GetPortfoliosAsync("eyupsnsr@gmail.com", ct));
-        Assert.Empty(await wealthRepo.GetTransactionsAsync("eyupsnsr@gmail.com", ct: ct));
-        Assert.Empty(await wealthRepo.GetLiabilitiesAsync("eyupsnsr@gmail.com", ct));
-        var remainingConnections = await apiStore.GetConnectionsAsync("eyupsnsr@gmail.com", ct);
+        Assert.False(authService.UserExists("test@borsa.local"));
+        Assert.Empty(await wealthRepo.GetPortfoliosAsync("test@borsa.local", ct));
+        Assert.Empty(await wealthRepo.GetTransactionsAsync("test@borsa.local", ct: ct));
+        Assert.Empty(await wealthRepo.GetLiabilitiesAsync("test@borsa.local", ct));
+        var remainingConnections = await apiStore.GetConnectionsAsync("test@borsa.local", ct);
         var sysOnly = Assert.Single(remainingConnections);
         Assert.Equal(ApiConnectionScope.SystemProvider, sysOnly.Scope);
 
