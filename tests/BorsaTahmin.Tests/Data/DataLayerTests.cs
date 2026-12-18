@@ -759,4 +759,178 @@ public sealed class DataLayerTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             responder(request, cancellationToken);
     }
+
+    [Fact]
+    public async Task KapNewsProvider_DogruPostIstegiVeHeaderGonderir_RelatedStocksIleEslesir()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        HttpMethod? capturedMethod = null;
+        string? capturedBody = null;
+        string? capturedOrigin = null;
+        string? capturedReferer = null;
+
+        var handler = new AsyncStubHttpMessageHandler(async (req, token) =>
+        {
+            capturedMethod = req.Method;
+            capturedOrigin = req.Headers.TryGetValues("Origin", out var o) ? o.FirstOrDefault() : null;
+            capturedReferer = req.Headers.Referrer?.ToString();
+            capturedBody = req.Content is not null ? await req.Content.ReadAsStringAsync(token) : null;
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """
+                    [
+                      {
+                        "basic": {
+                          "publishDate": "18.12.2026 14:20:00",
+                          "kapTitle": "GARANTİ PORTFÖY YÖNETİMİ A.Ş.",
+                          "title": "Pay Alım Satım Bildirimi",
+                          "summary": "GARAN payları hakkında açıklama",
+                          "stockCodes": "GPY",
+                          "relatedStocks": "GARAN, THYAO",
+                          "disclosureIndex": 1713999
+                        }
+                      }
+                    ]
+                    """,
+                    Encoding.UTF8,
+                    "application/json")
+            };
+        });
+
+        var options = Options.Create(new AppOptions
+        {
+            Stocks =
+            [
+                new StockOption { Symbol = "GARAN", Name = "Garanti BBVA" },
+                new StockOption { Symbol = "THYAO", Name = "Türk Hava Yolları" }
+            ]
+        });
+
+        var provider = new KapNewsProvider(
+            new HttpClient(handler),
+            options,
+            NullLogger<KapNewsProvider>.Instance,
+            "https://kap.example.test/api");
+
+        var items = await provider.FetchNewsAsync("", ct);
+
+        Assert.Equal(HttpMethod.Post, capturedMethod);
+        Assert.Equal("https://www.kap.org.tr", capturedOrigin);
+        Assert.Equal("https://www.kap.org.tr/tr/bildirim-sorgu", capturedReferer);
+        Assert.NotNull(capturedBody);
+        Assert.Contains("\"fromDate\"", capturedBody);
+        Assert.Contains("\"mkkMemberOidList\"", capturedBody);
+
+        var item = Assert.Single(items);
+        Assert.Equal("GARAN", item.Symbol);
+        Assert.Equal("KAP", item.Source);
+        Assert.Equal("https://www.kap.org.tr/tr/Bildirim/1713999", item.Url);
+    }
+
+    [Fact]
+    public async Task KapBasarisizOlunca_DurumMesajiYazilirVeDigerKaynaklarDurmaz()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var conn = new SqliteConnection("Data Source=:memory:");
+        await conn.OpenAsync(ct);
+
+        var dbOptions = new DbContextOptionsBuilder<BorsaDbContext>().UseSqlite(conn).Options;
+        var appOptions = Options.Create(new AppOptions
+        {
+            Stocks = [new StockOption { Symbol = "THYAO", Name = "Türk Hava Yolları", Aliases = ["THY"] }]
+        });
+        var repo = new SqliteMarketDataRepository(new SimpleFactory(dbOptions), appOptions);
+        await repo.EnsureInitializedAsync(ct);
+
+        var priceProvider = Substitute.For<IPriceProvider>();
+        priceProvider.SourceName.Returns("Yahoo Finance");
+        priceProvider.FetchPricesAsync("THYAO", Arg.Any<DateOnly?>(), Arg.Any<CancellationToken>())
+            .Returns([new PriceBar { Symbol = "THYAO", Date = new DateOnly(2026, 12, 18), Open = 300, High = 305, Low = 298, Close = 304, AdjClose = 304, Volume = 1000 }]);
+
+        var failingKapHandler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+        var kapProvider = new KapNewsProvider(
+            new HttpClient(failingKapHandler),
+            appOptions,
+            NullLogger<KapNewsProvider>.Instance,
+            "https://kap.example.test/fail");
+
+        var rssProvider = Substitute.For<INewsProvider>();
+        rssProvider.SourceName.Returns("Finans RSS");
+        rssProvider.FetchNewsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns([new NewsItem { Symbol = "THYAO", PublishedAt = new DateTime(2026, 12, 18, 11, 0, 0), TradingDay = new DateOnly(2026, 12, 18), Headline = "THYAO yeni hat duyurusu", Source = "Finans RSS", Url = "https://example.com/rss-ok" }]);
+
+        var sentiment = Substitute.For<ISentimentService>();
+        sentiment.PredictSentiment(Arg.Any<string>()).Returns(new SentimentResult(Sentiment.Pozitif, 0.8f, 0.1f, 0.1f));
+
+        var sync = new DataSyncService(repo, priceProvider, [kapProvider, rssProvider], sentiment, appOptions, NullLogger<DataSyncService>.Instance);
+        var report = await sync.SyncAsync(ct: ct);
+
+        Assert.Equal(1, report.NewNewsItems);
+        Assert.Contains(report.Warnings, w => w.Contains("KAP bildirim servisi HTTP 503", StringComparison.OrdinalIgnoreCase));
+
+        var statuses = await repo.GetSourceStatusesAsync(ct);
+        var kapStatus = Assert.Single(statuses, s => s.Source == "KAP");
+        Assert.Contains("503", kapStatus.LastError);
+        var rssStatus = Assert.Single(statuses, s => s.Source == "Finans RSS");
+        Assert.NotNull(rssStatus.LastSuccessAt);
+    }
+
+    [Fact]
+    public async Task GdeltNewsProvider_429Yanitinda_RetryAfterBekleyipYenidenDener()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        int attempts = 0;
+        var handler = new StubHttpMessageHandler(_ =>
+        {
+            attempts++;
+            if (attempts == 1)
+            {
+                var r429 = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                r429.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromMilliseconds(120));
+                return r429;
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """
+                    {
+                      "articles": [
+                        {
+                          "title": "THYAO yeni sefer ağını genişletiyor",
+                          "url": "https://example.test/gdelt-retry-ok",
+                          "seendate": "20261218T093000Z"
+                        }
+                      ]
+                    }
+                    """,
+                    Encoding.UTF8,
+                    "application/json")
+            };
+        });
+
+        var options = Options.Create(new AppOptions
+        {
+            Stocks = [new StockOption { Symbol = "THYAO", Name = "Türk Hava Yolları" }]
+        });
+        var provider = new GdeltNewsProvider(
+            new HttpClient(handler),
+            options,
+            NullLogger<GdeltNewsProvider>.Instance,
+            minRequestInterval: TimeSpan.Zero,
+            enableRssFallback: false,
+            maxRetryAfterDelay: TimeSpan.FromSeconds(2));
+
+        var sw = Stopwatch.StartNew();
+        var items = await provider.FetchNewsAsync("THYAO", ct);
+        sw.Stop();
+
+        Assert.Equal(2, attempts);
+        Assert.True(sw.ElapsedMilliseconds >= 100, $"Retry-After beklemesi kısa kaldı: {sw.ElapsedMilliseconds} ms");
+        var item = Assert.Single(items);
+        Assert.Equal("THYAO", item.Symbol);
+        Assert.Equal("THYAO yeni sefer ağını genişletiyor", item.Headline);
+    }
 }
