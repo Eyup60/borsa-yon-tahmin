@@ -4,12 +4,14 @@ using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Entities;
 using BorsaTahmin.Core.Exceptions;
 using BorsaTahmin.Core.Models;
+using BorsaTahmin.Core.Options;
 using BorsaTahmin.Core.Wealth;
 using BorsaTahmin.ML.Assistant;
 using BorsaTahmin.ML.Infrastructure;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace BorsaTahmin.App.ViewModels;
 
@@ -33,7 +35,8 @@ public sealed partial class AssistantViewModel(
     WealthViewModel? wealth = null,
     DataSourcesViewModel? dataSources = null,
     AuthViewModel? auth = null,
-    IWealthRepository? wealthRepo = null) : ObservableObject
+    IWealthRepository? wealthRepo = null,
+    IOptions<AppOptions>? appOptions = null) : ObservableObject
 {
     private const string Disclaimer = "Bu bir yatırım tavsiyesi değildir.";
 
@@ -126,7 +129,14 @@ public sealed partial class AssistantViewModel(
         }
     }
 
-    private async Task<string> RespondAsync(AssistantIntent intent, CancellationToken ct) => intent.Name switch
+    private async Task<string> RespondAsync(AssistantIntent intent, CancellationToken ct)
+    {
+        if (!(appOptions?.Value.Features.Wealth ?? true) && IsWealthFeatureAction(intent))
+        {
+            return "Çoklu varlık modülü şu anda yapılandırma üzerinden kapalı (Features:Wealth = false). BIST hisseleri ve temel portföy işlemleri aktiftir.";
+        }
+
+        return intent.Name switch
     {
         // Gezinme & Veri senkronizasyonu
         Intents.HisseGoster => ShowStock(intent),
@@ -181,7 +191,21 @@ public sealed partial class AssistantViewModel(
         _ => parser.Answer(intent.Name)
             ?? "Tam anlayamadım. Örneğin \"ASELS'i göster\", \"5 gr altın al\", \"portföy özetim\" veya \"mevduat hesapla\" " +
                "yazabilirsiniz; tüm komutlar için \"potansiyelin ne?\" yazın.",
-    };
+        };
+    }
+
+    private static bool IsWealthFeatureAction(AssistantIntent intent) =>
+        (intent.Name == Intents.SayfaAc && intent.Page == 5)
+        || intent.Name is
+            AssistantActions.KurVeFiyatGuncelle or
+            AssistantActions.VarlikKategoriAc or
+            AssistantActions.VarlikFiyatSor or
+            AssistantActions.ParaBirimiDegistir or
+            AssistantActions.BorcListele or
+            AssistantActions.BorcEkle or
+            AssistantActions.TaksitOde or
+            AssistantActions.CuzdanOlustur or
+            AssistantActions.ApiBilgi;
 
     private string ShowStock(AssistantIntent intent)
     {

@@ -204,7 +204,7 @@ internal static class TestServices
 
         var assistant = new AssistantViewModel(
             Parser, stockList, chart, predictor, repository, models, NullLogger<AssistantViewModel>.Instance,
-            portfolio, wealth, dataSources, auth, wealthRepo);
+            portfolio, wealth, dataSources, auth, wealthRepo, wrapped);
 
         var guide = new AppGuideViewModel(settingsStore);
         return new MainWindowViewModel(auth, profile, portfolio, wealth, stockList, chart, prediction, news, dataSources, assistant, alerts, models, errors,

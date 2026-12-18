@@ -33,6 +33,8 @@ public static class AppHost
 
         var section = builder.Configuration.GetSection(AppOptions.SectionName);
         builder.Services.Configure<AppOptions>(section);
+        builder.Services.PostConfigure<AppOptions>(opt =>
+            builder.Configuration.GetSection("Features").Bind(opt.Features));
 
         // ALT-05: Günlükler ayrıca kullanıcı veri klasöründeki logs/ altına günlük dosyalara yazılır.
         var options = section.Get<AppOptions>() ?? new AppOptions();

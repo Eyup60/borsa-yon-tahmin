@@ -120,9 +120,17 @@ borsa-yon-tahmin/
 
 - **Uygulama Ayarları:** [`src/BorsaTahmin.App/appsettings.json`](src/BorsaTahmin.App/appsettings.json) — izlenen BIST hisseleri, RSS beslemeleri, `18:00` haber kesim saati (`NewsCutoffTime`), otomatik ekran yenileme süresi (`AutoRefreshSeconds`) ve akıllı uyarı eşikleri.
 - **API Anahtarları:** Uygulama içi `Varlıklarım → API & Veri Kaynakları` sekmesinden AES-256-GCM ile şifreli olarak kaydedilebilir veya [`.env.example`](.env.example) içindeki ortam değişkenleriyle verilebilir. TCMB XML kurları, BtcTurk/Binance kripto fiyatları ve Yahoo Finance verileri anahtar olmadan çalışır.
+- **Kapsam Dışı Modüller:** Kripto, döviz, yurt dışı hisse, TEFAS ve API anahtarı ekranlarını içeren `Varlıklarım` modülü [`src/BorsaTahmin.App/appsettings.json`](src/BorsaTahmin.App/appsettings.json) içinde `"Features": { "Wealth": false }` yapılarak gizlenebilir.
 - **Kullanıcı Veri Klasörü** (`UserDataDirectory` boş bırakıldığında işletim sistemi standart uygulama veri klasörü kullanılır):
   - **macOS:** `~/Library/Application Support/BorsaTahmin/`
   - **Windows:** `%LocalAppData%\BorsaTahmin\`
   - **Linux:** `~/.local/share/BorsaTahmin/`
 
   Bu klasörde yerel SQLite veritabanı (`borsa.db`), şifreli kullanıcı/kart kayıtları (`users.json`, `portfolios.json`), anahtar dosyaları, kullanıcıya özel eğitilmiş modeller (`models/`) ve günlük kayıtları (`logs/borsatahmin-yyyyMMdd.log`) tutulur.
+
+---
+
+## Bilinen Sınırlamalar
+
+- **Şifreleme anahtarı konumu:** 2FA gizli anahtarları ve borsa API anahtarları AES-256-GCM ile şifrelenmektedir; ancak yerel `auth-master.key` ve `wealth-master.key` dosyaları veritabanıyla aynı kullanıcı veri klasöründe saklandığından, yerel makinedeki aynı kullanıcı hesabına tam dosya erişimi olan süreçlere karşı ek işletim sistemi kasası (macOS Keychain / Windows DPAPI) koruması henüz uygulanmamıştır.
+- **Kapsam dışı varlık ekranları:** Çoklu varlık (`Varlıklarım`) ekranı temel gereksinim kapsamının dışında geliştirilmiştir; demo sırasında yalnızca BIST kapsamını göstermek için `"Features": { "Wealth": false }` ile kapatılabilir.
