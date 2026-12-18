@@ -136,6 +136,11 @@ public sealed partial class AssistantViewModel(
             return "Çoklu varlık modülü şu anda yapılandırma üzerinden kapalı (Features:Wealth = false). BIST hisseleri ve temel portföy işlemleri aktiftir.";
         }
 
+        if (auth?.IsGuest == true && IsGuestRestrictedAction(intent.Name))
+        {
+            return "Bu işlem için hesap girişi gerekir. Sol alt köşeden \"Giriş Yap\" diyerek hesap oluşturabilir veya oturum açabilirsiniz.";
+        }
+
         return intent.Name switch
     {
         // Gezinme & Veri senkronizasyonu
@@ -206,6 +211,23 @@ public sealed partial class AssistantViewModel(
             AssistantActions.TaksitOde or
             AssistantActions.CuzdanOlustur or
             AssistantActions.ApiBilgi;
+
+    private static bool IsGuestRestrictedAction(string actionName) => actionName is
+        AssistantActions.VarlikAl or
+        AssistantActions.VarlikSat or
+        AssistantActions.PortfoyOzet or
+        AssistantActions.SonIslemler or
+        AssistantActions.Kartlarim or
+        AssistantActions.PortfoySifirla or
+        AssistantActions.PortfoySifirlaOnay or
+        AssistantActions.ParaBirimiDegistir or
+        AssistantActions.BorcListele or
+        AssistantActions.BorcEkle or
+        AssistantActions.TaksitOde or
+        AssistantActions.CuzdanOlustur or
+        AssistantActions.ApiBilgi or
+        AssistantActions.ProfilBilgi or
+        AssistantActions.VarlikKategoriAc;
 
     private string ShowStock(AssistantIntent intent)
     {

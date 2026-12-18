@@ -117,12 +117,37 @@ public sealed class AuthTests : IDisposable
 
         vm.ConfirmPassword = "sifre123";
         await vm.SubmitCommand.ExecuteAsync(null);
-        await TestServices.CompleteMandatoryQrSetupAsync(vm);
 
         Assert.True(vm.IsAuthenticated);
+        Assert.False(vm.IsGuest);
+        Assert.False(vm.IsTwoFactorSetupStep);
         Assert.Equal("yeni@borsa.com", vm.CurrentUserEmail);
         Assert.Equal(string.Empty, vm.Password);
         Assert.Equal(string.Empty, vm.ConfirmPassword);
+    }
+
+    [Fact]
+    public async Task AuthViewModel_RequireTwoFactorTrueIken_KayitVeGirisQrAdiminaGecer()
+    {
+        var opt = CreateTempOptions();
+        opt.Auth.RequireTwoFactor = true;
+        var wrapped = Options.Create(opt);
+        var service = new LocalAuthService(wrapped, NullLogger<LocalAuthService>.Instance);
+        var settings = new JsonUserSettingsStore(wrapped, NullLogger<JsonUserSettingsStore>.Instance);
+        var vm = new AuthViewModel(service, settings, NullLogger<AuthViewModel>.Instance, wrapped);
+
+        vm.SelectRegisterModeCommand.Execute(null);
+        vm.Email = "zorunlu2fa@borsa.com";
+        vm.Password = "sifre123";
+        vm.ConfirmPassword = "sifre123";
+
+        await vm.SubmitCommand.ExecuteAsync(null);
+        Assert.False(vm.IsAuthenticated);
+        Assert.True(vm.IsTwoFactorSetupStep);
+
+        await TestServices.CompleteMandatoryQrSetupAsync(vm);
+        Assert.True(vm.IsAuthenticated);
+        Assert.Equal("zorunlu2fa@borsa.com", vm.CurrentUserEmail);
     }
 
     [Fact]
@@ -142,11 +167,10 @@ public sealed class AuthTests : IDisposable
         };
 
         await vm1.SubmitCommand.ExecuteAsync(null);
-        await TestServices.CompleteMandatoryQrSetupAsync(vm1);
         Assert.True(vm1.IsAuthenticated);
         Assert.Null(settings.Load().RememberedEmail);
 
-        // Yeni AuthViewModel QR doğrulaması olmadan doğrudan oturumu açmamalı
+        // Yeni AuthViewModel otomatik oturum açmamalı
         var vm2 = new AuthViewModel(service, settings, NullLogger<AuthViewModel>.Instance);
         Assert.False(vm2.IsAuthenticated);
 
@@ -217,12 +241,61 @@ public sealed class AuthTests : IDisposable
         viewModel.Auth.ConfirmPassword = "sifre123";
 
         await viewModel.Auth.SubmitCommand.ExecuteAsync(null);
-        await TestServices.CompleteMandatoryQrSetupAsync(viewModel.Auth);
         Dispatcher.UIThread.RunJobs();
 
         Assert.True(viewModel.Auth.IsAuthenticated);
+        Assert.False(viewModel.Auth.IsGuest);
         Assert.Equal("yatirimci@borsa.com", viewModel.Auth.CurrentUserEmail);
         Assert.True(viewModel.Chart.HasData);
+    }
+
+    [AvaloniaFact]
+    public async Task MisafirGirisi_AcikSayfalariAcar_KisiselEkranlariKisitlar()
+    {
+        var viewModel = TestServices.CreateMainWindowViewModel(
+            TestServices.CreateRepository(), CreateTempOptions(), isAuthenticated: false);
+        var window = new MainWindow { DataContext = viewModel };
+
+        window.Show();
+        await viewModel.InitializeAsync();
+        Dispatcher.UIThread.RunJobs();
+
+        viewModel.Auth.ContinueAsGuestCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(viewModel.Auth.IsAuthenticated);
+        Assert.True(viewModel.Auth.IsGuest);
+        Assert.False(viewModel.Auth.IsRegisteredSession);
+        Assert.Null(viewModel.Auth.CurrentUserEmail);
+        Assert.Equal("Misafir", viewModel.Auth.SidebarUserTitle);
+        Assert.Equal("Giriş Yap", viewModel.Auth.SidebarAuthActionText);
+        Assert.True(viewModel.Chart.HasData);
+
+        // Genel Bakış (0), Model Karşılaştırma (1), Veri Kaynakları (2) erişilebilir
+        viewModel.SelectedPageIndex = 1;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(1, viewModel.SelectedPageIndex);
+        viewModel.SelectedPageIndex = 2;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(2, viewModel.SelectedPageIndex);
+
+        // Profil (3), Portföy (4), Varlıklarım (5) misafir modunda kapalı / kısıtlı kalmalı
+        viewModel.OpenProfileCommand.Execute(null);
+        viewModel.OpenPortfolioCommand.Execute(null);
+        await viewModel.OpenWealthCategoryCommand.ExecuteAsync("Gold");
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(string.Empty, viewModel.Profile.Email);
+        Assert.False(viewModel.Portfolio.HasPositions);
+
+        // Asistan kişisel portföy işleminde giriş uyarısı vermeli
+        await viewModel.Assistant.AskAsync("portföy özetim", TestContext.Current.CancellationToken);
+        Assert.Contains("hesap girişi gerekir", viewModel.Assistant.Messages[^1].Text, StringComparison.OrdinalIgnoreCase);
+
+        // "Giriş Yap" düğmesi giriş ekranına döndürmeli
+        viewModel.Auth.LogoutCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(viewModel.Auth.IsAuthenticated);
+        Assert.False(viewModel.Auth.IsGuest);
     }
 
     [Fact]
@@ -273,7 +346,7 @@ public sealed class AuthTests : IDisposable
         auth.Password = "sifre123";
         auth.ConfirmPassword = "sifre123";
         await auth.SubmitCommand.ExecuteAsync(null);
-        var totpSecret = await TestServices.CompleteMandatoryQrSetupAsync(auth);
+        Assert.True(auth.IsAuthenticated);
 
         Assert.Equal("yatirim@borsa.com", profile.Email);
         Assert.Equal("yatirim", profile.HeaderName);
@@ -296,7 +369,6 @@ public sealed class AuthTests : IDisposable
         Assert.True(profile.IsPasswordError);
 
         profile.ConfirmNewPassword = "yeni1234";
-        profile.PasswordChangeTotpCode = TotpHelper.ComputeCode(totpSecret, TotpHelper.GetTimeStep(DateTime.UtcNow) + 1);
         await profile.ChangePasswordCommand.ExecuteAsync(null);
         Assert.False(profile.IsPasswordError);
         Assert.Equal(string.Empty, profile.CurrentPassword);
@@ -326,7 +398,6 @@ public sealed class AuthTests : IDisposable
         viewModel.Auth.Password = "sifre123";
         viewModel.Auth.ConfirmPassword = "sifre123";
         await viewModel.Auth.SubmitCommand.ExecuteAsync(null);
-        await TestServices.CompleteMandatoryQrSetupAsync(viewModel.Auth);
 
         viewModel.Profile.DisplayName = "Eyüp Sansar";
         viewModel.Profile.Note = "THYAO, ASELS ve BIST 100 günlük yön takibi";

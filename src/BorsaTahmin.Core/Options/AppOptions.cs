@@ -18,6 +18,9 @@ public sealed class AppOptions
     /// <summary>Akıllı uyarıların eşikleri.</summary>
     public AlertOptions Alerts { get; set; } = new();
 
+    /// <summary>Kimlik doğrulama ve isteğe bağlı iki aşamalı doğrulama ayarları (appsettings.json → Borsa:Auth veya Auth).</summary>
+    public AuthOptions Auth { get; set; } = new();
+
     /// <summary>Opsiyonel modül görünürlük ayarları (appsettings.json → Borsa:Features veya Features).</summary>
     public FeatureOptions Features { get; set; } = new();
 
@@ -79,6 +82,16 @@ public sealed class AlertOptions
 
     /// <summary>Son fiyat bu kadar işlem gününden eskiyse "veriler güncel değil" uyarısı verilir.</summary>
     public int StaleTradingDays { get; set; } = 2;
+}
+
+/// <summary>Kimlik doğrulama ayarları (appsettings.json → Borsa:Auth veya Auth).</summary>
+public sealed class AuthOptions
+{
+    /// <summary>
+    /// True ise ilk kayıt ve girişte QR ile 2FA eşleştirmesi zorunludur;
+    /// false ise doğrudan uygulamaya girilir ve 2FA Profil sayfasından isteğe bağlı açılır.
+    /// </summary>
+    public bool RequireTwoFactor { get; set; }
 }
 
 /// <summary>Opsiyonel uygulama modüllerinin açılıp kapanmasını kontrol eder (appsettings.json → Borsa:Features veya Features).</summary>

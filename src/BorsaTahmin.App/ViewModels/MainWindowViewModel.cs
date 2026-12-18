@@ -277,15 +277,15 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             _ = DataSources.LoadAsync();
         }
-        else if (value == 3)
+        else if (value == 3 && !Auth.IsGuest)
         {
             Profile.Load();
         }
-        else if (value == 4)
+        else if (value == 4 && !Auth.IsGuest)
         {
             _ = Portfolio.RefreshAsync();
         }
-        else if (value == 5)
+        else if (value == 5 && !Auth.IsGuest)
         {
             if (!IsWealthEnabled)
             {
@@ -349,7 +349,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         SelectedPageIndex = 5;
         ExpandMenuGroupForKey(key);
-        await Wealth.OpenSectionAsync(key);
+        if (!Auth.IsGuest)
+        {
+            await Wealth.OpenSectionAsync(key);
+        }
+
         SyncWealthMenuActiveState();
     }
 
