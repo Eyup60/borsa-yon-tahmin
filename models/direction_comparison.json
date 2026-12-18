@@ -1,23 +1,23 @@
 {
   "ModelAMetrik": {
     "ModelName": "A",
-    "TrainedAt": "2026-12-18T08:53:51.324351Z",
-    "Accuracy": 0.5544933078393881,
-    "F1": 0.5010706638115633,
-    "Auc": 0.5535143264502344
+    "TrainedAt": "2026-12-18T17:51:59.390373Z",
+    "Accuracy": 0.5525812619502868,
+    "F1": 0.5,
+    "Auc": 0.5519049478440341
   },
   "ModelBMetrik": {
     "ModelName": "B",
-    "TrainedAt": "2026-12-18T08:53:51.857192Z",
-    "Accuracy": 0.5544933078393881,
-    "F1": 0.5010706638115633,
-    "Auc": 0.5535143264502344
+    "TrainedAt": "2026-12-18T17:52:00.480632Z",
+    "Accuracy": 0.5525812619502868,
+    "F1": 0.5,
+    "Auc": 0.5519049478440341
   },
   "DuyguKatkisiAccuracy": 0,
   "DuyguKatkisiF1": 0,
   "DuyguKatkisiAuc": 0,
-  "CogunlukSinifiBaselineAccuracy": 0.5669216061185468,
-  "DunkuYonBaselineAccuracy": 0.4847036328871893,
+  "CogunlukSinifiBaselineAccuracy": 0.5650095602294455,
+  "DunkuYonBaselineAccuracy": 0.48661567877629064,
   "EgitimSayisi": 4879,
   "DogrulamaSayisi": 1045,
   "TestSayisi": 1046,
@@ -37,17 +37,17 @@
     {
       "Sembol": "ASELS",
       "TestOrnekSayisi": 69,
-      "ModelAAccuracy": 0.5072463768115942,
-      "ModelBAccuracy": 0.5072463768115942,
-      "ModelBF1": 0.5405405405405406,
+      "ModelAAccuracy": 0.5217391304347826,
+      "ModelBAccuracy": 0.5217391304347826,
+      "ModelBF1": 0.56,
       "DuyguKatkisi": 0
     },
     {
       "Sembol": "BIMAS",
       "TestOrnekSayisi": 70,
-      "ModelAAccuracy": 0.5142857142857142,
-      "ModelBAccuracy": 0.5142857142857142,
-      "ModelBF1": 0.5,
+      "ModelAAccuracy": 0.5,
+      "ModelBAccuracy": 0.5,
+      "ModelBF1": 0.47761194029850745,
       "DuyguKatkisi": 0
     },
     {
@@ -61,9 +61,9 @@
     {
       "Sembol": "FROTO",
       "TestOrnekSayisi": 70,
-      "ModelAAccuracy": 0.4714285714285714,
-      "ModelBAccuracy": 0.4714285714285714,
-      "ModelBF1": 0.39344262295081966,
+      "ModelAAccuracy": 0.45714285714285713,
+      "ModelBAccuracy": 0.45714285714285713,
+      "ModelBF1": 0.3870967741935484,
       "DuyguKatkisi": 0
     },
     {
@@ -93,9 +93,9 @@
     {
       "Sembol": "PGSUS",
       "TestOrnekSayisi": 70,
-      "ModelAAccuracy": 0.5285714285714286,
-      "ModelBAccuracy": 0.5285714285714286,
-      "ModelBF1": 0.45901639344262296,
+      "ModelAAccuracy": 0.5142857142857142,
+      "ModelBAccuracy": 0.5142857142857142,
+      "ModelBF1": 0.45161290322580644,
       "DuyguKatkisi": 0
     },
     {
