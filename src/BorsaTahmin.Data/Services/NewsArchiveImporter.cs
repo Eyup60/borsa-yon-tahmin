@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Entities;
 using BorsaTahmin.Core.Options;
 using BorsaTahmin.Data.Alignment;
@@ -10,7 +11,11 @@ using Microsoft.Extensions.Options;
 
 namespace BorsaTahmin.Data.Services;
 
-public sealed record ArchiveImportResult(int InsertedCount, int SkippedDuplicateCount, int ErrorCount);
+public sealed record ArchiveImportResult(
+    int InsertedCount,
+    int SkippedDuplicateCount,
+    int ErrorCount,
+    int UpdatedSentimentDays = 0);
 
 public interface INewsArchiveImporter
 {
@@ -22,7 +27,8 @@ public interface INewsArchiveImporter
 /// </summary>
 public sealed class NewsArchiveImporter(
     SqliteMarketDataRepository repository,
-    IOptions<AppOptions> options) : INewsArchiveImporter
+    IOptions<AppOptions> options,
+    ISentimentService? sentimentService = null) : INewsArchiveImporter
 {
     private readonly StockNewsMatcher _matcher = new(options.Value.Stocks);
 
@@ -42,7 +48,13 @@ public sealed class NewsArchiveImporter(
 
         int inserted = await repository.InsertNewNewsAsync(items, ct);
         int duplicates = Math.Max(0, items.Count - inserted);
-        return new ArchiveImportResult(inserted, duplicates, errorCount);
+        int updatedSentimentDays = 0;
+        if (inserted > 0 && sentimentService is not null)
+        {
+            (_, updatedSentimentDays) = await repository.RecalculateDailySentimentsAsync(sentimentService, forceRescore: false, ct);
+        }
+
+        return new ArchiveImportResult(inserted, duplicates, errorCount, updatedSentimentDays);
     }
 
     private async Task<(List<NewsItem> Items, int Errors)> ParseJsonAsync(string filePath, CancellationToken ct)

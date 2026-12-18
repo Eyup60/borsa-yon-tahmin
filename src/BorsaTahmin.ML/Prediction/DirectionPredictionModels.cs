@@ -74,4 +74,9 @@ public sealed record EgitimKarsilastirmaSonucu(
     double DogrulamaAccuracyA = 0.0,
     double DogrulamaAccuracyB = 0.0,
     IReadOnlyList<HisseKarsilastirmaSatiri>? HisseBazliSonuclar = null,
-    WalkForwardSonucu? WalkForward = null);
+    WalkForwardSonucu? WalkForward = null,
+    int EgitimHaberliSatirSayisi = 0,
+    int TestHaberliSatirSayisi = 0,
+    double EgitimHaberKapsamaOrani = 0.0,
+    double TestHaberKapsamaOrani = 0.0,
+    string? EgitimDonemNotu = null);

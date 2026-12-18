@@ -1,3 +1,4 @@
+using System.Net;
 using BorsaTahmin.Core.Abstractions;
 using BorsaTahmin.Core.Options;
 using BorsaTahmin.Core.Wealth;
@@ -45,6 +46,12 @@ public static class DataServiceCollectionExtensions
         services.AddHttpClient<CryptoPriceProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
             .AddHttpMessageHandler<HttpRetryHandler>();
         services.AddHttpClient<GlobalAssetPriceProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .AddHttpMessageHandler<HttpRetryHandler>();
+        services.AddHttpClient<HistoricalNewsBackfillService>(client => client.Timeout = TimeSpan.FromSeconds(25))
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                AutomaticDecompression = DecompressionMethods.All
+            })
             .AddHttpMessageHandler<HttpRetryHandler>();
 
         services.AddSingleton<IPriceProvider>(sp => sp.GetRequiredService<YahooPriceProvider>());

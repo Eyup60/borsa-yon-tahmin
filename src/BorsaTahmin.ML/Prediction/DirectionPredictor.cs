@@ -112,6 +112,11 @@ public sealed class DirectionPredictor : IDirectionPredictor
         double dunkuYonBaseline = HesaplaDunkuYonBaseline(testSatirlari);
         var hisseBazli = HesaplaHisseBazliSonuclar(ml, modelA, modelB, testHam, testSatirlari);
         var walkForward = sirali.Count >= 50 ? WalkForwardDogrula(sirali, katSayisi: 4) : null;
+        int egitimHaberli = egitimHam.Count(x => x.HaberSayisi > 0);
+        int testHaberli = testHam.Count(x => x.HaberSayisi > 0);
+        double egitimHaberOrani = egitimSayisi > 0 ? (double)egitimHaberli / egitimSayisi : 0.0;
+        double testHaberOrani = testSayisi > 0 ? (double)testHaberli / testSayisi : 0.0;
+        string donemNotu = $"{sirali[0].Tarih:yyyy-MM-dd} .. {sirali[^1].Tarih:yyyy-MM-dd}";
 
         var rapor = new EgitimKarsilastirmaSonucu(
             ModelAMetrik: metrikA,
@@ -129,10 +134,40 @@ public sealed class DirectionPredictor : IDirectionPredictor
             DogrulamaAccuracyA: dogrulamaAccA,
             DogrulamaAccuracyB: dogrulamaAccB,
             HisseBazliSonuclar: hisseBazli,
-            WalkForward: walkForward);
+            WalkForward: walkForward,
+            EgitimHaberliSatirSayisi: egitimHaberli,
+            TestHaberliSatirSayisi: testHaberli,
+            EgitimHaberKapsamaOrani: egitimHaberOrani,
+            TestHaberKapsamaOrani: testHaberOrani,
+            EgitimDonemNotu: donemNotu);
 
         _modelStore.WriteComparisonReport(rapor);
         return rapor;
+    }
+
+    /// <summary>
+    /// Yalnızca haber verisinin mevcut olduğu ilk işlem gününden itibaren olan satırları döndürür.
+    /// Uzun sıfır-duygu geçmişinin Model B eğitimini bastırmasını önlemek için kullanılır.
+    /// </summary>
+    public static List<HibritOzellikSatiri> HaberliDonemiFiltrele(IReadOnlyList<HibritOzellikSatiri> satirlar)
+    {
+        if (satirlar is null || satirlar.Count == 0)
+        {
+            return [];
+        }
+
+        var haberliTarihler = satirlar.Where(x => x.HaberSayisi > 0).Select(x => x.Tarih).ToList();
+        if (haberliTarihler.Count == 0)
+        {
+            return [];
+        }
+
+        var ilkHaberTarihi = haberliTarihler.Min();
+        return satirlar
+            .Where(x => x.Tarih >= ilkHaberTarihi)
+            .OrderBy(x => x.Tarih)
+            .ThenBy(x => x.Sembol, StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     /// <summary>Genişleyen pencere (Walk-Forward) doğrulama çalıştırır (ZS-08).</summary>

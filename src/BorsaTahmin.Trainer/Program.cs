@@ -28,7 +28,7 @@ if (komut is "--help" or "-h")
     return 0;
 }
 
-if (komut is not ("train-direction" or "train-sentiment" or "sync"))
+if (komut is not ("train-direction" or "train-sentiment" or "sync" or "fetch-history" or "import-archive"))
 {
     Console.Error.WriteLine($"Bilinmeyen komut: {komut}");
     KullanimYazdir();
@@ -38,13 +38,128 @@ if (komut is not ("train-direction" or "train-sentiment" or "sync"))
 string? csvYolu = ArgumanDegeriAl(args, "--data");
 string? dbYoluArg = ArgumanDegeriAl(args, "--db");
 string? ciktiKlasoru = ArgumanDegeriAl(args, "--out");
+string? baslangicArg = ArgumanDegeriAl(args, "--from");
+string? bitisArg = ArgumanDegeriAl(args, "--to");
+string? sentimentDirArg = ArgumanDegeriAl(args, "--sentiment-dir");
 bool demoModu = args.Any(a => string.Equals(a, "--demo", StringComparison.OrdinalIgnoreCase));
+bool newsOnlyModu = args.Any(a => string.Equals(a, "--news-only", StringComparison.OrdinalIgnoreCase));
+bool rescoreSentiment = args.Any(a => string.Equals(a, "--rescore-sentiment", StringComparison.OrdinalIgnoreCase));
+bool noDbModu = args.Any(a => string.Equals(a, "--no-db", StringComparison.OrdinalIgnoreCase));
 
 string? dbFullPath = !string.IsNullOrWhiteSpace(dbYoluArg) ? Path.GetFullPath(dbYoluArg) : null;
 string? efektifKlasor = dbFullPath is not null ? Path.GetDirectoryName(dbFullPath) : null;
+string? modelKlasoruArg = komut == "fetch-history" ? sentimentDirArg : ciktiKlasoru;
 
-var yuklenenAyarlar = AyarlariYukle(efektifKlasor, dbFullPath is not null ? Path.GetFileName(dbFullPath) : null, ciktiKlasoru);
+var yuklenenAyarlar = AyarlariYukle(efektifKlasor, dbFullPath is not null ? Path.GetFileName(dbFullPath) : null, modelKlasoruArg);
 var appOptions = Options.Create(yuklenenAyarlar);
+
+if (komut == "fetch-history")
+{
+    Console.WriteLine("=================================================================");
+    Console.WriteLine(" BorsaTahmin.Trainer — Geçmiş Haber Arşivi Çekme (fetch-history)");
+    Console.WriteLine("=================================================================");
+    Console.WriteLine($"Veritabanı : {(noDbModu ? "(devre dışı: --no-db)" : appOptions.Value.ResolveDatabasePath())}");
+
+    var services = new ServiceCollection();
+    services.AddLogging(builder => builder.SetMinimumLevel(LogLevel.Warning));
+    services.AddSingleton(appOptions);
+    services.AddBorsaData();
+    services.AddBorsaML();
+
+    await using var sp = services.BuildServiceProvider();
+    var backfill = sp.GetRequiredService<HistoricalNewsBackfillService>();
+    var sqliteRepo = noDbModu ? null : sp.GetRequiredService<SqliteMarketDataRepository>();
+    if (sqliteRepo is not null)
+    {
+        await sqliteRepo.EnsureInitializedAsync();
+    }
+
+    var bugun = DateOnly.FromDateTime(DateTime.Today);
+    DateOnly bitisTarihi = !string.IsNullOrWhiteSpace(bitisArg) && DateOnly.TryParse(bitisArg, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedTo)
+        ? parsedTo
+        : bugun;
+    DateOnly baslangicTarihi = !string.IsNullOrWhiteSpace(baslangicArg) && DateOnly.TryParse(baslangicArg, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedFrom)
+        ? parsedFrom
+        : bugun.AddYears(-2);
+
+    if (string.IsNullOrWhiteSpace(baslangicArg) && sqliteRepo is not null)
+    {
+        var refSym = appOptions.Value.Stocks.FirstOrDefault(s => s.IsIndex)?.Symbol ?? "XU100";
+        var mevcutFiyatlar = await sqliteRepo.GetPricesAsync(refSym, new DateOnly(2020, 1, 1));
+        if (mevcutFiyatlar.Count > 0)
+        {
+            baslangicTarihi = mevcutFiyatlar[0].Date;
+        }
+    }
+
+    Console.WriteLine($"Aralık     : {baslangicTarihi:yyyy-MM-dd} .. {bitisTarihi:yyyy-MM-dd}");
+    string? sonAdim = null;
+    var progress = new SyncStringIlerleme(msg =>
+    {
+        if (!string.Equals(msg, sonAdim, StringComparison.Ordinal))
+        {
+            sonAdim = msg;
+            Console.WriteLine($"  • {msg}");
+        }
+    });
+
+    var sonuc = await backfill.FetchAsync(baslangicTarihi, bitisTarihi, progress);
+    Console.WriteLine();
+    Console.WriteLine($"Toplanan   : {sonuc.Items.Count} benzersiz başlık (KAP: {sonuc.KapCount}, Google Haberler TR: {sonuc.GoogleNewsCount})");
+
+    if (!string.IsNullOrWhiteSpace(ciktiKlasoru))
+    {
+        var csvOut = Path.GetFullPath(ciktiKlasoru);
+        await HistoricalNewsBackfillService.WriteCsvArchiveAsync(csvOut, sonuc.Items);
+        Console.WriteLine($"CSV Arşiv  : {csvOut}");
+    }
+
+    if (sqliteRepo is not null && sonuc.Items.Count > 0)
+    {
+        int eklenen = await sqliteRepo.InsertNewNewsAsync(sonuc.Items);
+        Console.WriteLine($"Veritabanı : +{eklenen} yeni haber eklendi ({sonuc.Items.Count - eklenen} tekrar atlandı).");
+
+        var sentimentService = SentimentServisiOlustur(yuklenenAyarlar, sentimentDirArg);
+        var (puanlanan, guncelGun) = await sqliteRepo.RecalculateDailySentimentsAsync(sentimentService, forceRescore: false);
+        Console.WriteLine($"Duygu Skoru: {puanlanan} haber puanlandı, {guncelGun} (hisse × gün) duygu kaydı güncellendi.");
+    }
+
+    if (sonuc.Warnings.Count > 0)
+    {
+        Console.WriteLine($"Uyarılar ({sonuc.Warnings.Count}):");
+        foreach (var uyari in sonuc.Warnings.Take(10))
+        {
+            Console.WriteLine($"  ! {uyari}");
+        }
+    }
+
+    return 0;
+}
+
+if (komut == "import-archive")
+{
+    Console.WriteLine("=================================================================");
+    Console.WriteLine(" BorsaTahmin.Trainer — Haber Arşivi İçe Aktarma (import-archive)");
+    Console.WriteLine("=================================================================");
+
+    if (string.IsNullOrWhiteSpace(csvYolu) || !File.Exists(csvYolu))
+    {
+        Console.Error.WriteLine("Hata: import-archive komutu için geçerli --data <yol.csv|json> parametresi zorunludur.");
+        return 1;
+    }
+
+    var dbOptions = new DbContextOptionsBuilder<BorsaDbContext>()
+        .UseSqlite($"Data Source={appOptions.Value.ResolveDatabasePath()}")
+        .Options;
+    var sqliteRepo = new SqliteMarketDataRepository(new BasitDbContextFactory(dbOptions), appOptions);
+    var sentimentService = SentimentServisiOlustur(yuklenenAyarlar, sentimentDirArg);
+    var importer = new NewsArchiveImporter(sqliteRepo, appOptions, sentimentService);
+    var sonuc = await importer.ImportAsync(Path.GetFullPath(csvYolu));
+
+    Console.WriteLine($"Veritabanı : {appOptions.Value.ResolveDatabasePath()}");
+    Console.WriteLine($"Özet       : +{sonuc.InsertedCount} yeni haber, {sonuc.SkippedDuplicateCount} tekrar atlandı, {sonuc.ErrorCount} hatalı satır, {sonuc.UpdatedSentimentDays} gün duygu skoru güncellendi.");
+    return 0;
+}
 
 if (komut == "sync")
 {
@@ -228,6 +343,20 @@ else
     var sqliteRepo = new SqliteMarketDataRepository(new BasitDbContextFactory(dbOptions), appOptions);
     await sqliteRepo.EnsureInitializedAsync();
 
+    if (rescoreSentiment)
+    {
+        var sentimentService = SentimentServisiOlustur(yuklenenAyarlar, sentimentDirArg);
+        if (sentimentService is null)
+        {
+            Console.Error.WriteLine("Uyarı: Duygu modeli (sentiment_model.zip) bulunamadı; yeniden puanlama atlandı.");
+        }
+        else
+        {
+            var (puanlanan, guncelGun) = await sqliteRepo.RecalculateDailySentimentsAsync(sentimentService, forceRescore: true);
+            Console.WriteLine($"Duygu Yeniden Puanlama: {puanlanan} haber puanlandı, {guncelGun} günlük duygu kaydı güncellendi.");
+        }
+    }
+
     var predictor = new DirectionPredictor(modelStore, sqliteRepo, appOptions, featureBuilder);
     var baslangicTarihi = new DateOnly(2020, 1, 1);
 
@@ -253,6 +382,21 @@ else
         var hisseSatirlari = featureBuilder.EgitimSatirlariOlustur(hisse.Symbol, fiyatlar, duygular, xu100Fiyatlar);
         Console.WriteLine($"  • {hisse.Symbol,-6}: {fiyatlar.Count,4} fiyat çubuğu, {duygular.Count,4} günlük duygu -> {hisseSatirlari.Count,4} özellik satırı");
         tumSatirlar.AddRange(hisseSatirlari);
+    }
+
+    if (newsOnlyModu)
+    {
+        int onceki = tumSatirlar.Count;
+        tumSatirlar = DirectionPredictor.HaberliDonemiFiltrele(tumSatirlar);
+        if (tumSatirlar.Count > 0)
+        {
+            Console.WriteLine($"Filtre   : --news-only -> {tumSatirlar[0].Tarih:yyyy-MM-dd} .. {tumSatirlar[^1].Tarih:yyyy-MM-dd} ({tumSatirlar.Count}/{onceki} satır)");
+        }
+        else
+        {
+            Console.Error.WriteLine("Hata: --news-only filtresi sonrası hiç haberli eğitim satırı kalmadı.");
+            return 1;
+        }
     }
 
     if (tumSatirlar.Count < 30)
@@ -310,6 +454,9 @@ static void KarsilastirmaTablosuYazdir(EgitimKarsilastirmaSonucu sonuc)
     Console.WriteLine($"Veri Bölmesi (Zaman Sıralı)  : Eğitim={sonuc.EgitimSayisi} (%70) | Doğrulama={sonuc.DogrulamaSayisi} (%15) | Test={sonuc.TestSayisi} (%15)");
     if (sonuc.TestBaslangicTarihi.HasValue && sonuc.TestBitisTarihi.HasValue)
         Console.WriteLine($"Test Dönemi                  : {sonuc.TestBaslangicTarihi:yyyy-MM-dd} .. {sonuc.TestBitisTarihi:yyyy-MM-dd}");
+    Console.WriteLine($"Haber Kapsama (Eğitim/Test)  : {sonuc.EgitimHaberliSatirSayisi}/{sonuc.EgitimSayisi} ({sonuc.EgitimHaberKapsamaOrani:P1}) | {sonuc.TestHaberliSatirSayisi}/{sonuc.TestSayisi} ({sonuc.TestHaberKapsamaOrani:P1})");
+    if (sonuc.EgitimHaberKapsamaOrani < 0.05)
+        Console.WriteLine("UYARI: Eğitim dönemindeki satırların <%5'inde haber var; Model B fark üretemeyebilir (fetch-history veya --news-only kullanın).");
     Console.WriteLine($"Doğrulama Accuracy (A / B)   : {sonuc.DogrulamaAccuracyA:P2} / {sonuc.DogrulamaAccuracyB:P2}");
     Console.WriteLine();
     Console.WriteLine($"{"Model",-28} {"Accuracy",10} {"F1",10} {"AUC",10}");
@@ -368,14 +515,36 @@ static void KullanimYazdir()
 {
     Console.WriteLine("Kullanım:");
     Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- train-sentiment --data <yol.csv|klasor> [--out <klasor>]");
-    Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- train-direction [--db <borsa.db> | --data <yol.csv> | --demo] [--out <klasor>]");
+    Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- train-direction [--db <borsa.db> | --data <yol.csv> | --demo] [--news-only] [--rescore-sentiment] [--sentiment-dir <klasor>] [--out <klasor>]");
+    Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- fetch-history [--from yyyy-MM-dd] [--to yyyy-MM-dd] [--out <arsiv.csv>] [--db <borsa.db>] [--no-db]");
+    Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- import-archive --data <arsiv.csv|json> [--db <borsa.db>] [--sentiment-dir <klasor>]");
     Console.WriteLine("  dotnet run --project src/BorsaTahmin.Trainer -- sync [--db <borsa.db>]");
     Console.WriteLine();
     Console.WriteLine("Seçenekler:");
-    Console.WriteLine("  --db <borsa.db>    SQLite veritabanı yolu (varsayılan: kullanıcı veri klasöründeki borsa.db).");
-    Console.WriteLine("  --data <yol>       Etiketli CSV dosyası veya CSV klasörü (train-sentiment için zorunludur).");
-    Console.WriteLine("  --demo             Sentetik çoklu hisse demo verisiyle eğitir.");
-    Console.WriteLine("  --out <klasor>     Model .zip ve metrik .json dosyalarının yazılacağı klasörü belirler.");
+    Console.WriteLine("  --db <borsa.db>          SQLite veritabanı yolu (varsayılan: kullanıcı veri klasöründeki borsa.db).");
+    Console.WriteLine("  --data <yol>             Etiketli CSV / haber arşivi dosyası veya klasörü.");
+    Console.WriteLine("  --demo                   Sentetik çoklu hisse demo verisiyle eğitir.");
+    Console.WriteLine("  --news-only              Yalnızca haber bulunan dönemdeki eğitim/test satırlarını kullanır.");
+    Console.WriteLine("  --rescore-sentiment      Yön eğitimi öncesi haberleri ve günlük duygu skorlarını yeniden hesaplar.");
+    Console.WriteLine("  --sentiment-dir <klasor> Duygu modelinin (sentiment_model.zip) okunacağı klasör.");
+    Console.WriteLine("  --out <klasor|dosya>     Model çıktısı klasörü veya fetch-history için CSV arşiv dosyası.");
+}
+
+static SentimentService? SentimentServisiOlustur(AppOptions baseOptions, string? sentimentDirArg)
+{
+    var opt = new AppOptions
+    {
+        UserDataDirectory = baseOptions.UserDataDirectory,
+        DatabaseFileName = baseOptions.DatabaseFileName,
+        ModelsDirectory = !string.IsNullOrWhiteSpace(sentimentDirArg)
+            ? Path.GetFullPath(sentimentDirArg)
+            : baseOptions.ModelsDirectory,
+        Stocks = baseOptions.Stocks,
+        NewsCutoffTime = baseOptions.NewsCutoffTime
+    };
+
+    var store = new ModelStore(new MLContext(seed: 42), Options.Create(opt), NullLogger<ModelStore>.Instance);
+    return store.HasModel(ModelStore.SentimentModel) ? new SentimentService(store) : null;
 }
 
 static AppOptions AyarlariYukle(string? userDataDir, string? dbFileName, string? modelsDir)
@@ -575,6 +744,11 @@ static List<HibritOzellikSatiri> DemoVerisiUret(BellekMarketRepository repo, Fea
 file sealed class SyncKonsolIlerleme(Action<SyncProgress> onReport) : IProgress<SyncProgress>
 {
     public void Report(SyncProgress value) => onReport(value);
+}
+
+file sealed class SyncStringIlerleme(Action<string> onReport) : IProgress<string>
+{
+    public void Report(string value) => onReport(value);
 }
 
 file sealed class BasitDbContextFactory(DbContextOptions<BorsaDbContext> dbOptions) : IDbContextFactory<BorsaDbContext>
