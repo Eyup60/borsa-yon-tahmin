@@ -6,6 +6,18 @@
 
 ---
 
+## Ekran Görüntüleri
+
+> **Not:** Aşağıdaki ekran görüntüleri otomatik arayüz çizim testleriyle oluşturulmuştur; gösterilen hisse fiyatları, haber örnekleri ve grafik değerleri test verisidir (gerçek canlı piyasa verisi değildir).
+
+| Giriş Ekranı | Genel Bakış |
+|---|---|
+| ![Giriş Ekranı](assets/giris.png) | ![Genel Bakış](assets/genel-bakis.png) |
+| **Model Karşılaştırma** | **Veri Kaynakları** |
+| ![Model Karşılaştırma](assets/model-karsilastirma.png) | ![Veri Kaynakları](assets/veri-kaynaklari.png) |
+
+---
+
 ## Temel Özellikler
 
 ### 1. Yerel Hesap ve Zorunlu İki Aşamalı Doğrulama (QR 2FA)
@@ -126,3 +138,30 @@ borsa-yon-tahmin/
   - **Linux:** `~/.local/share/BorsaTahmin/`
 
   Bu klasörde yerel SQLite veritabanı (`borsa.db`), şifreli kullanıcı/kart kayıtları (`users.json`, `portfolios.json`), anahtar dosyaları, kullanıcıya özel eğitilmiş modeller (`models/`) ve günlük kayıtları (`logs/borsatahmin-yyyyMMdd.log`) tutulur.
+
+---
+
+## Proje Durumu
+
+| Modül | Sorumlu | Durum |
+|---|---|---|
+| Sistem altyapısı, ana pencere, grafik, hata yönetimi, yardım asistanı, akıllı uyarılar | Eyüp Sansar | ✅ Tamamlandı |
+| Veri toplama, SQLite migration'lar, işlem günü takvimi, KAP/GDELT/RSS sağlayıcıları | Alperen Sezen | ✅ Kod tamamlandı |
+| Türkçe haberlerde duygu analizi (1. aşama) | Kadir Efe Üçgün | 🟡 Kod ve rehber hazır (gerçek ekip etiketleri ve rehber onayı bekleniyor) |
+| Zaman serisi ve yön tahmini, Model A / B (2. aşama) | Ali Aydın | 🟡 Kod ve model hattı hazır (yeni ekip etiketleriyle yeniden değerlendirme bekleniyor) |
+
+**Ekip tarafından tamamlanacak kalan adımlar:**
+- Ali, Alperen ve Kadir'in kendi gerçek haber etiketlerini (`data/labels/<isim>.csv`) hazırlaması.
+- Gerçek haberlerden oluşturulan `data/labels/ortak-50.csv` üzerinde 50 başlıkta iki kişilik çapraz kontrol yapılması (`BorsaTahmin.Trainer agreement`).
+- Etiketleme rehberinin (`data/labels/etiketleme-rehberi.md`) Kadir ve ekip tarafından onaylanması.
+- Dönem raporu, sunum slaytları ve 3–5 dakikalık demo videosunun hazırlanması.
+- Teslim öncesi GitHub depo ayarlarından `main` dal korumasının (ALT-10) yeniden etkinleştirilmesi.
+
+---
+
+## Bilinen Sınırlamalar
+
+- **Sentetik örnek başlıklar:** `data/labels/sentetik-ornekler.csv` (eski `kadir.csv`) dosyasındaki 200 başlık yapay üretilmiş örneklerden oluşur; **gerçek haber ve el etiketi değildir**. Varsayılan duygu eğitiminden ayrılmıştır; ekip üyelerinin gerçek etiketleri eklendikçe duygu ve yön modelleri yeniden eğitilmelidir.
+- **KAP ve GDELT veri kaynakları:** KAP bildirim servisi (`kap.org.tr`) zaman zaman erişim/başlık kısıtları nedeniyle yanıt vermeyebilmektedir (bu durumda diğer kaynaklar durdurulmaz ve `Veri Kaynakları` sayfasında uyarı gösterilir). GDELT ise sık isteklerde HTTP 429 hız sınırı uygular; istemci istekler arası bekleme ve `Retry-After` geri çekilmesiyle sınırlandırılmıştır.
+- **Şifreleme anahtarı konumu:** 2FA gizli anahtarları ve borsa API anahtarları AES-256-GCM ile şifrelenmektedir; ancak yerel `auth-master.key` ve `wealth-master.key` dosyaları veritabanıyla (`borsa.db`) aynı kullanıcı veri klasöründe saklandığından, aynı kullanıcı hesabına tam dosya erişimi olan süreçlere karşı macOS Keychain / Windows DPAPI koruması henüz uygulanmamıştır.
+- **Kapsam dışı varlık ekranları:** Çoklu varlık (`Varlıklarım`: kripto, döviz, yurt dışı hisse, TEFAS, API kasası) modülü temel gereksinim belgesi kapsamı dışında geliştirilmiştir; demo sırasında yalnızca BIST kapsamını göstermek için `"Features": { "Wealth": false }` ayarıyla kapatılabilir.
