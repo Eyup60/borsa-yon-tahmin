@@ -78,6 +78,38 @@ public sealed class SsaTrendTests
 
         Assert.Equal(sonucA[0].SsaTrend, sonucB[0].SsaTrend, precision: 5);
     }
+
+    [Fact]
+    public void SabitVeTekrarliSeride_DeterministikVeSifirSapmasizOlmali()
+    {
+        var baslangic = new DateOnly(2025, 1, 1);
+        var sabit = Enumerable.Range(0, 45)
+            .Select(i => BarOlustur(baslangic.AddDays(i), 150m))
+            .ToList();
+
+        var sabitSonuc = _hesaplayici.Hesapla(sabit);
+        Assert.NotEmpty(sabitSonuc);
+        Assert.All(sabitSonuc, s => Assert.Equal(0f, s.SsaTrend));
+
+        var egimli = Enumerable.Range(0, 55)
+            .Select(i => BarOlustur(baslangic.AddDays(i), 100m + i * 0.75m + (decimal)Math.Sin(i * 0.3)))
+            .ToList();
+
+        var referans = _hesaplayici.Hesapla(egimli);
+        var paralel = Enumerable.Range(0, 4)
+            .AsParallel()
+            .Select(_ => new SsaTrendCalculator(pencereBoyutu: 40, windowSize: 10).Hesapla(egimli))
+            .ToList();
+
+        foreach (var sonuc in paralel)
+        {
+            Assert.Equal(referans.Count, sonuc.Count);
+            for (int i = 0; i < referans.Count; i++)
+            {
+                Assert.Equal(referans[i].SsaTrend, sonuc[i].SsaTrend);
+            }
+        }
+    }
 }
 
 file static class FloatDecimalExtensions

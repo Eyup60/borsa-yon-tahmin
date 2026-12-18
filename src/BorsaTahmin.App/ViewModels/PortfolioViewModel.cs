@@ -882,8 +882,8 @@ public sealed partial class PortfolioViewModel : ViewModelBase, IRecipient<DataR
             var total = Math.Round(quantity * unitPrice, 2);
             IsError = false;
             FeedbackMessage = !IsBuyMode
-                ? $"{SelectedSymbol} için {quantity:N0} adet satım yapıldı ({FormatMoney(total)})."
-                : $"{SelectedSymbol} için {quantity:N0} adet alım karttan gerçekleştirildi ({FormatMoney(total)}).";
+                ? string.Create(Turkish, $"{SelectedSymbol} için {quantity:N0} adet satım yapıldı ({FormatMoney(total)}).")
+                : string.Create(Turkish, $"{SelectedSymbol} için {quantity:N0} adet alım karttan gerçekleştirildi ({FormatMoney(total)}).");
 
             _logger.LogInformation("Portföy işlemi tamamlandı: {Mode} {Symbol} x{Quantity} @ {Price}",
                 IsBuyMode ? "KART-ALIM" : "SATIM", SelectedSymbol, quantity, unitPrice);

@@ -715,14 +715,14 @@ public sealed partial class AssistantViewModel(
             if (quotes.TryGetValue(symbol, out var q) && q.Price > 0m)
             {
                 var nativeStr = !string.Equals(q.Currency, "TRY", StringComparison.OrdinalIgnoreCase)
-                    ? $" ({q.Price:N2} {q.Currency})"
+                    ? string.Create(Turkish, $" ({q.Price:N2} {q.Currency})")
                     : "";
-                return $"{q.Symbol} güncel fiyatı: {q.PriceTry:N2} TL{nativeStr} (kaynak: {q.Source}).";
+                return string.Create(Turkish, $"{q.Symbol} güncel fiyatı: {q.PriceTry:N2} TL{nativeStr} (kaynak: {q.Source}).");
             }
 
             if (fxRates.TryGetValue(symbol, out var rate) && rate > 0m)
             {
-                return $"{symbol}/TRY güncel kuru: {rate:N4} TL.";
+                return string.Create(Turkish, $"{symbol}/TRY güncel kuru: {rate:N4} TL.");
             }
 
             return $"{symbol} için henüz canlı fiyat çekilmemiş. \"Kurları güncelle\" yazarak TCMB, Yahoo ve BtcTurk verilerini çekebilirsiniz.";
@@ -733,11 +733,11 @@ public sealed partial class AssistantViewModel(
         {
             if (fxRates.TryGetValue(fxSym, out var r) && r > 0m)
             {
-                parts.Add($"{fxSym}: {r:N2} TL");
+                parts.Add(string.Create(Turkish, $"{fxSym}: {r:N2} TL"));
             }
             else if (quotes.TryGetValue(fxSym, out var fq) && fq.PriceTry > 0m)
             {
-                parts.Add($"{fxSym}: {fq.PriceTry:N2} TL");
+                parts.Add(string.Create(Turkish, $"{fxSym}: {fq.PriceTry:N2} TL"));
             }
         }
 
@@ -745,7 +745,7 @@ public sealed partial class AssistantViewModel(
         {
             if (quotes.TryGetValue(wSym, out var wq) && wq.PriceTry > 0m)
             {
-                parts.Add($"{wSym}: {wq.PriceTry:N2} TL");
+                parts.Add(string.Create(Turkish, $"{wSym}: {wq.PriceTry:N2} TL"));
             }
         }
 
@@ -869,7 +869,7 @@ public sealed partial class AssistantViewModel(
         await wealth.AddLiabilityCommand.ExecuteAsync(null);
         return wealth.IsError
             ? (wealth.FeedbackMessage ?? "Borç kaydı eklenemedi.")
-            : $"\"{title}\" ({amount:N2} TL, {installments} taksit) borç takvimine eklendi. Güncel Toplam Borç: {wealth.TotalLiabilitiesText}.";
+            : string.Create(Turkish, $"\"{title}\" ({amount:N2} TL, {installments} taksit) borç takvimine eklendi. Güncel Toplam Borç: {wealth.TotalLiabilitiesText}.");
     }
 
     private async Task<string> PayInstallmentAsync(CancellationToken ct)
@@ -923,7 +923,7 @@ public sealed partial class AssistantViewModel(
 
         var daily = await repository.GetDailySentimentsAsync(stock.Symbol, DateOnly.FromDateTime(DateTime.Today.AddDays(-14)), ct);
         var sentimentNote = daily.Count > 0
-            ? $"Son işlem günü ({daily[^1].TradingDay:dd.MM}) duygu skoru: {daily[^1].Score:+0.00;-0.00;0.00}"
+            ? string.Create(Turkish, $"Son işlem günü ({daily[^1].TradingDay:dd.MM}) duygu skoru: {daily[^1].Score:+0.00;-0.00;0.00}")
             : "Günlük duygu skoru henüz hesaplanmamış";
         var lines = news.Take(4).Select(n => $"• [{n.PredictedLabel}] {n.Headline} ({n.Source})");
         return $"{stock.Symbol} son haberleri ({sentimentNote}):\n" + string.Join("\n", lines);

@@ -5,6 +5,7 @@ using BorsaTahmin.Data.Persistence;
 using BorsaTahmin.ML.Features;
 using BorsaTahmin.ML.Infrastructure;
 using BorsaTahmin.ML.Prediction;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -31,6 +32,7 @@ public sealed class RequirementVerificationTests : IDisposable
     {
         try
         {
+            SqliteConnection.ClearAllPools();
             if (Directory.Exists(_geciciKlasor))
                 Directory.Delete(_geciciKlasor, recursive: true);
         }

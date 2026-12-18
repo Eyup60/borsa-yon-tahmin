@@ -207,7 +207,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public string? OfflineWarning => !Errors.IsOffline
         ? null
         : Chart.Bars.Count > 0
-            ? $"Çevrimdışı — kayıtlı veriler gösteriliyor (son veri: {Chart.Bars[^1].Date:dd.MM.yyyy})"
+            ? string.Create(Turkish, $"Çevrimdışı — kayıtlı veriler gösteriliyor (son veri: {Chart.Bars[^1].Date:dd.MM.yyyy})")
             : "Çevrimdışı — kayıtlı veriler gösteriliyor";
 
     /// <summary>Pencere açılınca çağrılır: mesaj dinleyicileri etkinleşir, veriler yerel veritabanından yüklenir.</summary>

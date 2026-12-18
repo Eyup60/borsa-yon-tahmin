@@ -977,7 +977,7 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
 
                 if (owned < qty)
                 {
-                    SetError($"Seçili portföyde işlem için yeterli {SelectedAsset.Symbol} miktarı yok (Eldeki: {owned:0.####}).");
+                    SetError(string.Create(Turkish, $"Seçili portföyde işlem için yeterli {SelectedAsset.Symbol} miktarı yok (Eldeki: {owned:0.####})."));
                     return;
                 }
             }
@@ -1056,8 +1056,8 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
             await RefreshAsync(ct);
             IsError = false;
             FeedbackMessage = paymentLabel is not null
-                ? $"{symbol} için {txName} işlemi {paymentLabel} kartı ile tamamlandı (kur: {fxRate:0.00} TL)."
-                : $"{symbol} için {txName} işlemi deftere kaydedildi (kur: {fxRate:0.00} TL).";
+                ? string.Create(Turkish, $"{symbol} için {txName} işlemi {paymentLabel} kartı ile tamamlandı (kur: {fxRate:0.00} TL).")
+                : string.Create(Turkish, $"{symbol} için {txName} işlemi deftere kaydedildi (kur: {fxRate:0.00} TL).");
         }
         finally
         {
@@ -1455,9 +1455,9 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
             return;
         }
 
-        var parts = fxList.Select(r => $"{r.BaseCurrency}: {r.Rate:N2} ₺").ToList();
+        var parts = fxList.Select(r => string.Create(Turkish, $"{r.BaseCurrency}: {r.Rate:N2} ₺")).ToList();
         var src = fxList[0].Source;
-        FxStatusSummary = $"{src} ({fxList[0].RateDate:dd.MM.yyyy}): " + string.Join(" · ", parts);
+        FxStatusSummary = string.Create(Turkish, $"{src} ({fxList[0].RateDate:dd.MM.yyyy}): ") + string.Join(" · ", parts);
     }
 
     private void UpdateLiveTickers(IReadOnlyDictionary<string, decimal> fxMap, IReadOnlyDictionary<string, AssetQuote> quoteMap)
@@ -1469,13 +1469,13 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
             if (quoteMap.TryGetValue(sym, out var q))
             {
                 string valText = string.Equals(q.Currency, "USD", StringComparison.OrdinalIgnoreCase) && q.AssetClass != AssetClass.Forex
-                    ? $"${q.Price:N2}"
-                    : $"{q.PriceTry:N2} TL";
+                    ? string.Create(Turkish, $"${q.Price:N2}")
+                    : string.Create(Turkish, $"{q.PriceTry:N2} TL");
                 LiveTickers.Add(new LiveTickerItemViewModel(sym, valText, q.ChangePercent, q.Source));
             }
             else if (fxMap.TryGetValue(sym, out var rate))
             {
-                LiveTickers.Add(new LiveTickerItemViewModel(sym, $"{rate:N2} TL", 0.0, "Kur"));
+                LiveTickers.Add(new LiveTickerItemViewModel(sym, string.Create(Turkish, $"{rate:N2} TL"), 0.0, "Kur"));
             }
         }
     }
@@ -1587,8 +1587,8 @@ public sealed class WealthHoldingItemViewModel(ComputedWealthHolding h)
     public string MarketValueTryText => WealthViewModel.FormatMoney(h.MarketValueTry, "TRY");
     public string PnlNativeText => string.Equals(h.Currency, "TRY", StringComparison.OrdinalIgnoreCase)
         ? "—"
-        : $"{(h.UnrealizedPnlNative >= 0 ? "+" : "-")}{WealthViewModel.FormatMoney(Math.Abs(h.UnrealizedPnlNative), h.Currency)} (%{h.UnrealizedPnlPercentNative:0.0})";
-    public string PnlTryText => $"{(h.UnrealizedPnlTry >= 0 ? "+" : "-")}{WealthViewModel.FormatMoney(Math.Abs(h.UnrealizedPnlTry), "TRY")} (%{h.UnrealizedPnlPercentTry:0.0})";
+        : string.Create(WealthViewModel.Turkish, $"{(h.UnrealizedPnlNative >= 0 ? "+" : "-")}{WealthViewModel.FormatMoney(Math.Abs(h.UnrealizedPnlNative), h.Currency)} (%{h.UnrealizedPnlPercentNative:0.0})");
+    public string PnlTryText => string.Create(WealthViewModel.Turkish, $"{(h.UnrealizedPnlTry >= 0 ? "+" : "-")}{WealthViewModel.FormatMoney(Math.Abs(h.UnrealizedPnlTry), "TRY")} (%{h.UnrealizedPnlPercentTry:0.0})");
     public string ExtraNote => h.AssetClass switch
     {
         AssetClass.TermDeposit when h.ProjectedNetYieldTry > 0m => $"Vade Net Faiz: +{WealthViewModel.FormatMoney(h.ProjectedNetYieldTry, "TRY")}",
@@ -1665,8 +1665,8 @@ public sealed class WealthLiabilityItemViewModel(WealthLiability l, decimal prin
     public string Title => l.Title;
     public string PrincipalNativeText => WealthViewModel.FormatMoney(l.PrincipalAmount, l.Currency);
     public string PrincipalTryText => WealthViewModel.FormatMoney(principalTry, "TRY");
-    public string MonthlyText => $"{WealthViewModel.FormatMoney(l.MonthlyPayment, l.Currency)}/ay (%{l.InterestRate:0.00})";
-    public string InstallmentInfoText => $"{l.RemainingInstallments} taksit · {l.NextPaymentDate:dd.MM.yyyy}";
+    public string MonthlyText => string.Create(WealthViewModel.Turkish, $"{WealthViewModel.FormatMoney(l.MonthlyPayment, l.Currency)}/ay (%{l.InterestRate:0.00})");
+    public string InstallmentInfoText => string.Create(WealthViewModel.Turkish, $"{l.RemainingInstallments} taksit · {l.NextPaymentDate:dd.MM.yyyy}");
 }
 
 public sealed class ApiConnectionItemViewModel(ApiConnection c)

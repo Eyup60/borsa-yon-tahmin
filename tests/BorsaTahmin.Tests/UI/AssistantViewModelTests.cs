@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media.Imaging;
@@ -427,6 +428,78 @@ public sealed class AssistantViewModelTests
         }
         finally
         {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task EnUsKulturunde_FiyatCevabiTurkceBicimdeDonmeli()
+    {
+        var prevCulture = CultureInfo.CurrentCulture;
+        var prevUiCulture = CultureInfo.CurrentUICulture;
+        var tempDir = Path.Combine(Path.GetTempPath(), "borsa-asst-enus-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var enUs = CultureInfo.GetCultureInfo("en-US");
+            CultureInfo.CurrentCulture = enUs;
+            CultureInfo.CurrentUICulture = enUs;
+
+            await using var conn = new SqliteConnection("Data Source=:memory:");
+            await conn.OpenAsync(Ct);
+            var dbOptions = new DbContextOptionsBuilder<BorsaDbContext>().UseSqlite(conn).Options;
+            await using (var db = new BorsaDbContext(dbOptions))
+            {
+                await db.Database.MigrateAsync(Ct);
+            }
+
+            var opt = TestServices.CreateOptions();
+            opt.UserDataDirectory = tempDir;
+            var wrapped = Options.Create(opt);
+
+            var wealthRepo = new SqliteWealthRepository(new SimpleFactory(dbOptions), wrapped);
+            await wealthRepo.EnsureSeedCatalogAsync(Ct);
+            await wealthRepo.UpsertFxRatesAsync([
+                new FxRate { BaseCurrency = "USD", TargetCurrency = "TRY", Rate = 51.30m, RateDate = DateOnly.FromDateTime(DateTime.Today), Source = "TCMB XML" },
+            ], Ct);
+            await wealthRepo.UpsertAssetQuotesAsync([
+                new AssetQuote { Symbol = "XAU_GR", AssetClass = AssetClass.Gold, Currency = "TRY", Price = 6_055.00m, PriceTry = 6_055.00m, ChangePercent = 0.5, Source = "Yahoo" },
+            ], Ct);
+
+            var repo = TestServices.CreateRepository();
+            var messenger = new WeakReferenceMessenger();
+            var settings = TestServices.CreateSettings();
+            var stockList = new StockListViewModel(messenger, repo, settings, wrapped, NullLogger<StockListViewModel>.Instance);
+            var chart = new ChartViewModel(messenger, repo, NullLogger<ChartViewModel>.Instance);
+            var models = new ModelStore(new MLContext(seed: 42), wrapped, NullLogger<ModelStore>.Instance);
+            var errors = new ErrorHandler(TestServices.CreateNetwork(), NullLogger<ErrorHandler>.Instance);
+            var dataSources = new DataSourcesViewModel(messenger, null, null, null, errors, wrapped, NullLogger<DataSourcesViewModel>.Instance);
+            var auth = new AuthViewModel(new LocalAuthService(wrapped, NullLogger<LocalAuthService>.Instance), settings, NullLogger<AuthViewModel>.Instance)
+            {
+                IsAuthenticated = true,
+                CurrentUserEmail = "test@borsa.local",
+            };
+            var portfolioService = new LocalPortfolioService(wrapped, NullLogger<LocalPortfolioService>.Instance);
+            var portfolio = new PortfolioViewModel(messenger, auth, portfolioService, stockList, wrapped, NullLogger<PortfolioViewModel>.Instance, wealthRepo);
+            var predictor = new FakeDirectionPredictor();
+            var assistant = new AssistantViewModel(
+                TestServices.Parser, stockList, chart, predictor, repo, models, NullLogger<AssistantViewModel>.Instance,
+                portfolio, null, dataSources, auth, wealthRepo);
+
+            await assistant.AskAsync("gram altın kaç TL?", Ct);
+            var reply = assistant.Messages[^1].Text;
+            Assert.Contains("6.055,00 TL", reply);
+            Assert.DoesNotContain("6,055.00 TL", reply);
+
+            await assistant.AskAsync("USD kuru ne?", Ct);
+            Assert.Contains("51,3000 TL", assistant.Messages[^1].Text);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = prevCulture;
+            CultureInfo.CurrentUICulture = prevUiCulture;
             if (Directory.Exists(tempDir))
             {
                 Directory.Delete(tempDir, recursive: true);

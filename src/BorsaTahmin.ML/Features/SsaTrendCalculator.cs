@@ -29,6 +29,7 @@ internal sealed class SsaTahminSonuc
 /// </summary>
 public sealed class SsaTrendCalculator
 {
+    private static readonly object MklLock = new();
     private static volatile bool _mlNetSsaKullanilabilir = true;
 
     private readonly MLContext _ml;
@@ -80,31 +81,55 @@ public sealed class SsaTrendCalculator
 
     private float TekGunTahminEt(List<SsaFiyatGirdi> pencere, float yedekDeger)
     {
+        float min = pencere[0].Kapanis;
+        float max = min;
+        for (int i = 1; i < pencere.Count; i++)
+        {
+            float v = pencere[i].Kapanis;
+            if (v < min) min = v;
+            if (v > max) max = v;
+        }
+
+        if (min == max)
+            return yedekDeger;
+
         if (_mlNetSsaKullanilabilir)
         {
-            try
+            lock (MklLock)
             {
-                var dataView = _ml.Data.LoadFromEnumerable(pencere);
+                if (_mlNetSsaKullanilabilir)
+                {
+                    try
+                    {
+                        var dataView = _ml.Data.LoadFromEnumerable(pencere);
+                        int rank = Math.Min(2, _windowSize - 1);
 
-                var pipeline = _ml.Forecasting.ForecastBySsa(
-                    outputColumnName: nameof(SsaTahminSonuc.Tahminler),
-                    inputColumnName: nameof(SsaFiyatGirdi.Kapanis),
-                    windowSize: _windowSize,
-                    seriesLength: pencere.Count,
-                    trainSize: pencere.Count,
-                    horizon: 1);
+                        // Sabit rank + stabilizasyonsuz yapı: PolynomialUtils.FindPolynomialRoots ve
+                        // paralel MKL çağrılarından doğan determinizm sapmalarını önler.
+                        var pipeline = _ml.Forecasting.ForecastBySsa(
+                            outputColumnName: nameof(SsaTahminSonuc.Tahminler),
+                            inputColumnName: nameof(SsaFiyatGirdi.Kapanis),
+                            windowSize: _windowSize,
+                            seriesLength: pencere.Count,
+                            trainSize: pencere.Count,
+                            horizon: 1,
+                            rankSelectionMethod: RankSelectionMethod.Fixed,
+                            rank: rank,
+                            shouldStabilize: false);
 
-                var model = pipeline.Fit(dataView);
-                using var engine = model.CreateTimeSeriesEngine<SsaFiyatGirdi, SsaTahminSonuc>(_ml);
-                var sonuc = engine.Predict();
+                        var model = pipeline.Fit(dataView);
+                        using var engine = model.CreateTimeSeriesEngine<SsaFiyatGirdi, SsaTahminSonuc>(_ml);
+                        var sonuc = engine.Predict();
 
-                return (sonuc.Tahminler.Length > 0 && float.IsFinite(sonuc.Tahminler[0]))
-                    ? sonuc.Tahminler[0]
-                    : yedekDeger;
-            }
-            catch (Exception ex) when (ex is DllNotFoundException or TypeInitializationException or BadImageFormatException or EntryPointNotFoundException)
-            {
-                _mlNetSsaKullanilabilir = false;
+                        return (sonuc.Tahminler.Length > 0 && float.IsFinite(sonuc.Tahminler[0]))
+                            ? sonuc.Tahminler[0]
+                            : yedekDeger;
+                    }
+                    catch (Exception ex) when (ex is DllNotFoundException or TypeInitializationException or BadImageFormatException or EntryPointNotFoundException)
+                    {
+                        _mlNetSsaKullanilabilir = false;
+                    }
+                }
             }
         }
 
