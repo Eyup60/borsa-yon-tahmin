@@ -143,23 +143,6 @@ borsa-yon-tahmin/
 
 ---
 
-## Proje Durumu
-
-| Modül | Sorumlu | Durum |
-|---|---|---|
-| Sistem altyapısı, ana pencere, grafik, hata yönetimi, yardım asistanı, akıllı uyarılar | Eyüp Sansar | ✅ Tamamlandı |
-| Veri toplama, SQLite migration'lar, işlem günü takvimi, KAP/GDELT/RSS sağlayıcıları | Alperen Sezen | ✅ Kod tamamlandı |
-| Türkçe haberlerde duygu analizi (1. aşama) | Kadir Efe Üçgün | 🟡 Kod ve rehber hazır (gerçek ekip etiketleri ve rehber onayı bekleniyor) |
-| Zaman serisi ve yön tahmini, Model A / B (2. aşama) | Ali Aydın | 🟡 Kod ve model hattı hazır (yeni ekip etiketleriyle yeniden değerlendirme bekleniyor) |
-
-**Ekip tarafından tamamlanacak kalan adımlar:**
-- Ali, Alperen ve Kadir'in kendi gerçek haber etiketlerini (`data/labels/<isim>.csv`) hazırlaması.
-- Gerçek haberlerden oluşturulan `data/labels/ortak-50.csv` üzerinde 50 başlıkta iki kişilik çapraz kontrol yapılması (`BorsaTahmin.Trainer agreement`).
-- Etiketleme rehberinin (`data/labels/etiketleme-rehberi.md`) Kadir ve ekip tarafından onaylanması.
-- Dönem raporu, sunum slaytları ve 3–5 dakikalık demo videosunun hazırlanması.
-- Teslim öncesi GitHub depo ayarlarından `main` dal korumasının (ALT-10) yeniden etkinleştirilmesi.
-
----
 
 ## Bilinen Sınırlamalar
 
