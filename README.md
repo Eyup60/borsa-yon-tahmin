@@ -52,10 +52,16 @@
 
 ## Kurulum ve Çalıştırma
 
-### Masaüstü Uygulamasını Çalıştırma
+### Masaüstü Uygulamasını Çalıştırma ve İlk Açılış
 ```bash
 dotnet run --project src/BorsaTahmin.App
 ```
+
+1. **İlk açılışta otomatik kurulum:** Kullanıcı veri klasörü boşsa (`Borsa__UserDataDirectory` ile özel klasör verilebilir) EF Core migration'ları otomatik uygulanır, 16 BIST sembolü (`Stocks`) eklenir ve paketin içindeki `models/` klasöründen eğitilmiş duygu/yön modelleri yüklenir.
+2. **Giriş seçenekleri:**
+   - **Misafir olarak devam et:** Hesap açmadan **Genel Bakış**, **Model Karşılaştırma**, **Veri Kaynakları** ve **Hesaplamalar** ekranlarını doğrudan inceleyebilirsiniz.
+   - **Kayıt Ol / Giriş Yap:** E-posta ve şifreyle yerel hesap açıp **Portföy**, **Profil** (isteğe bağlı 2FA QR kurulumu dahil) ve **Varlıklarım** ekranlarını kullanabilirsiniz.
+3. **Verileri çekme:** Üst çubuktaki **Verileri Güncelle** düğmesine veya `Veri Kaynakları` sayfasına tıklayarak Yahoo Finance, Finans RSS, KAP ve GDELT verilerini yerel `borsa.db` içine indirebilirsiniz.
 
 ### Derleme ve Tüm Testleri Çalıştırma
 ```bash
