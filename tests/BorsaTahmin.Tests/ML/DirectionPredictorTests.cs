@@ -141,7 +141,31 @@ public sealed class DirectionPredictorTests : IDisposable
         Assert.Equal(ModelNames.B, _repository.KaydedilenTahminler[0].ModelName);
     }
 
-    private static List<HibritOzellikSatiri> SentetikOzellikUret(int gunSayisi)
+    [Fact]
+    public void GenisVeride_AlgoritmaYuksekGuvenVeBesGunUfuk_Uretilmeli()
+    {
+        var predictor = new DirectionPredictor(_modelStore, _repository, _options);
+        var veri = SentetikOzellikUret(240, besGunEtiketiEkle: true);
+
+        var sonuc = predictor.EgitKaydetVeKarsilastir(veri);
+
+        Assert.False(string.IsNullOrWhiteSpace(sonuc.SecilenAlgoritmaA));
+        Assert.False(string.IsNullOrWhiteSpace(sonuc.SecilenAlgoritmaB));
+
+        Assert.NotNull(sonuc.YuksekGuven);
+        Assert.Equal(0.60, sonuc.YuksekGuven!.Esik, precision: 4);
+        Assert.InRange(sonuc.YuksekGuven.ModelAAccuracy, 0.0, 1.0);
+        Assert.InRange(sonuc.YuksekGuven.ModelBAccuracy, 0.0, 1.0);
+
+        Assert.NotNull(sonuc.BesGunUfuk);
+        Assert.True(sonuc.BesGunUfuk!.TestSayisi > 0);
+        Assert.InRange(sonuc.BesGunUfuk.ModelAAccuracy, 0.0, 1.0);
+        Assert.InRange(sonuc.BesGunUfuk.ModelBAccuracy, 0.0, 1.0);
+        Assert.True(double.IsFinite(sonuc.BesGunUfuk.ModelBAuc));
+        Assert.InRange(sonuc.BesGunUfuk.ModelBAuc, 0.0, 1.0);
+    }
+
+    private static List<HibritOzellikSatiri> SentetikOzellikUret(int gunSayisi, bool besGunEtiketiEkle = false)
     {
         var baslangic = new DateOnly(2025, 1, 1);
         var rng = new Random(42);
@@ -171,7 +195,9 @@ public sealed class DirectionPredictorTests : IDisposable
                 Xu100Getiri = (float)(rng.NextDouble() * 0.03 - 0.015),
                 GunlukDuyguSkoru = duygu,
                 HaberSayisi = yukselis ? 5f : 2f,
-                ErtesiGunYukselis = yukselis
+                ErtesiGunYukselis = yukselis,
+                BesGunEtiketiVar = besGunEtiketiEkle && i + 5 < gunSayisi,
+                BesGunSonraYukselis = besGunEtiketiEkle && i + 5 < gunSayisi && yukselis
             });
         }
 

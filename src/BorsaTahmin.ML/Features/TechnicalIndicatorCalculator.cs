@@ -14,6 +14,10 @@ public sealed class TeknikOzellikSatiri
     public float Rsi14 { get; init; }
     public float Volatilite5 { get; init; }
     public float HacimOrani20 { get; init; }
+    /// <summary>5 işlem günlük fiyat momentumu: (C_t - C_{t-5}) / C_{t-5}.</summary>
+    public float Momentum5 { get; init; }
+    /// <summary>20 günlük Bollinger bantları içindeki göreli konum: (C_t - SMA20) / (2 * Std20), [-3, 3] aralığında.</summary>
+    public float BollingerKonum { get; init; }
 }
 
 /// <summary>
@@ -43,6 +47,21 @@ public sealed class TechnicalIndicatorCalculator
             double sma20 = sma20Serisi[i];
             float smaOrani = sma20 != 0.0 ? (float)(sma5 / sma20) : 1f;
 
+            double simdiki = (double)barlar[i].AdjClose;
+            double besGunOnce = (double)barlar[i - 5].AdjClose;
+            float momentum5 = besGunOnce != 0.0 ? (float)((simdiki - besGunOnce) / besGunOnce) : 0f;
+
+            double kareFarkToplami = 0.0;
+            for (int j = i - 19; j <= i; j++)
+            {
+                double fark = (double)barlar[j].AdjClose - sma20;
+                kareFarkToplami += fark * fark;
+            }
+            double std20 = Math.Sqrt(kareFarkToplami / 20.0);
+            float bollingerKonum = std20 > 1e-8
+                ? (float)Math.Clamp((simdiki - sma20) / (2.0 * std20), -3.0, 3.0)
+                : 0f;
+
             sonuclar.Add(new TeknikOzellikSatiri
             {
                 Tarih = barlar[i].Date,
@@ -54,7 +73,9 @@ public sealed class TechnicalIndicatorCalculator
                 Sma5Sma20Orani = smaOrani,
                 Rsi14 = (float)rsi14Serisi[i],
                 Volatilite5 = volatilite5Serisi[i],
-                HacimOrani20 = hacimOrani20Serisi[i]
+                HacimOrani20 = hacimOrani20Serisi[i],
+                Momentum5 = momentum5,
+                BollingerKonum = bollingerKonum
             });
         }
 

@@ -178,6 +178,18 @@ public sealed partial class PredictionPanelViewModel
     [ObservableProperty]
     private bool _hasStockBreakdown;
 
+    [ObservableProperty]
+    private bool _hasExtraAnalysis;
+
+    [ObservableProperty]
+    private string _algorithmSummaryText = "—";
+
+    [ObservableProperty]
+    private string _highConfidenceSummaryText = "—";
+
+    [ObservableProperty]
+    private string _fiveDayHorizonSummaryText = "—";
+
     public ObservableCollection<HisseKarsilastirmaItemViewModel> StockRows { get; } = [];
 
     [ObservableProperty]
@@ -225,6 +237,7 @@ public sealed partial class PredictionPanelViewModel
         {
             HasMetrics = false;
             HasStockBreakdown = false;
+            HasExtraAnalysis = false;
             StockRows.Clear();
             IsSentimentGainAccNegative = false;
             IsSentimentGainF1Negative = false;
@@ -278,6 +291,42 @@ public sealed partial class PredictionPanelViewModel
             {
                 HasStockBreakdown = false;
             }
+
+            if (report.YuksekGuven is not null || report.BesGunUfuk is not null ||
+                report.SecilenAlgoritmaA is not null || report.SecilenAlgoritmaB is not null)
+            {
+                HasExtraAnalysis = true;
+                AlgorithmSummaryText = $"{report.SecilenAlgoritmaA ?? "—"} / {report.SecilenAlgoritmaB ?? "—"}";
+
+                if (report.YuksekGuven is { } yg)
+                {
+                    string txtA = yg.ModelAOrnekSayisi > 0
+                        ? $"A: {yg.ModelAAccuracy.ToString("P2", Turkish)} ({yg.ModelAOrnekSayisi.ToString(Turkish)} örnek)"
+                        : "A: örnek yok";
+                    string txtB = yg.ModelBOrnekSayisi > 0
+                        ? $"B: {yg.ModelBAccuracy.ToString("P2", Turkish)} ({yg.ModelBOrnekSayisi.ToString(Turkish)} örnek)"
+                        : "B: örnek yok";
+                    HighConfidenceSummaryText = $"≥ {yg.Esik.ToString("P0", Turkish)} güven · {txtA}  |  {txtB}";
+                }
+                else
+                {
+                    HighConfidenceSummaryText = "—";
+                }
+
+                if (report.BesGunUfuk is { } bg)
+                {
+                    FiveDayHorizonSummaryText =
+                        $"Baseline: {bg.CogunlukBaselineAccuracy.ToString("P2", Turkish)}  |  A: {bg.ModelAAccuracy.ToString("P2", Turkish)}  |  B: {bg.ModelBAccuracy.ToString("P2", Turkish)} (AUC {bg.ModelBAuc.ToString("F4", Turkish)}, {bg.TestSayisi.ToString(Turkish)} test)";
+                }
+                else
+                {
+                    FiveDayHorizonSummaryText = "Yeterli 5 günlük etiket yok";
+                }
+            }
+            else
+            {
+                HasExtraAnalysis = false;
+            }
         }
         else
         {
@@ -285,6 +334,7 @@ public sealed partial class PredictionPanelViewModel
             YesterdayBaselineText = "—";
             TestPeriodText = "Zaman sıralı %70 eğitim / %15 doğrulama / %15 test bölmesi";
             HasStockBreakdown = false;
+            HasExtraAnalysis = false;
             StockRows.Clear();
         }
 

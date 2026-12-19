@@ -570,6 +570,20 @@
                                     </Grid>
                                 </Border>
 
+                                <!-- Ek analiz özeti: algoritma seçimi, yüksek güvenli tahmin ve 5 günlük ufuk -->
+                                <Border Classes="inset" Padding="20,14" IsVisible="{Binding Prediction.HasExtraAnalysis}">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+                                        <TextBlock Text="Seçilen Algoritma (A / B)" Classes="muted" FontWeight="SemiBold" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Prediction.AlgorithmSummaryText}" HorizontalAlignment="Right" />
+
+                                        <TextBlock Grid.Row="1" Text="Yüksek Güvenli Tahminler" Classes="muted" FontWeight="SemiBold" />
+                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Prediction.HighConfidenceSummaryText}" HorizontalAlignment="Right" />
+
+                                        <TextBlock Grid.Row="2" Text="5 İşlem Günü (Haftalık) Ufuk" Classes="muted" FontWeight="SemiBold" />
+                                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Prediction.FiveDayHorizonSummaryText}" HorizontalAlignment="Right" />
+                                    </Grid>
+                                </Border>
+
                                 <!-- Tahmin geçmişi grafiği ve tablosu (UI-12) -->
                                 <views:PredictionHistoryChartView DataContext="{Binding Prediction}" />
 

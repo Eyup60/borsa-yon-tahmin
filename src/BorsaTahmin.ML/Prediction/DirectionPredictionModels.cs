@@ -58,6 +58,20 @@ public sealed record WalkForwardSonucu(
     public double OrtalamaDuyguKatkisi => OrtalamaModelBAccuracy - OrtalamaModelAAccuracy;
 }
 
+public sealed record YuksekGuvenSonucu(
+    double Esik,
+    int ModelAOrnekSayisi,
+    double ModelAAccuracy,
+    int ModelBOrnekSayisi,
+    double ModelBAccuracy);
+
+public sealed record BesGunUfukSonucu(
+    int TestSayisi,
+    double CogunlukBaselineAccuracy,
+    double ModelAAccuracy,
+    double ModelBAccuracy,
+    double ModelBAuc);
+
 public sealed record EgitimKarsilastirmaSonucu(
     ModelMetrics ModelAMetrik,
     ModelMetrics ModelBMetrik,
@@ -79,4 +93,8 @@ public sealed record EgitimKarsilastirmaSonucu(
     int TestHaberliSatirSayisi = 0,
     double EgitimHaberKapsamaOrani = 0.0,
     double TestHaberKapsamaOrani = 0.0,
-    string? EgitimDonemNotu = null);
+    string? EgitimDonemNotu = null,
+    string? SecilenAlgoritmaA = null,
+    string? SecilenAlgoritmaB = null,
+    YuksekGuvenSonucu? YuksekGuven = null,
+    BesGunUfukSonucu? BesGunUfuk = null);
