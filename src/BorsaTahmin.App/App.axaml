@@ -39,6 +39,12 @@
         <Style Selector="TextBlock.down">
             <Setter Property="Foreground" Value="{StaticResource DownBrush}" />
         </Style>
+        <Style Selector="TextBlock.gain">
+            <Setter Property="Foreground" Value="{StaticResource MintBrush}" />
+        </Style>
+        <Style Selector="TextBlock.gain.down">
+            <Setter Property="Foreground" Value="{StaticResource DownBrush}" />
+        </Style>
         <Style Selector="TextBlock.muted">
             <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
         </Style>

@@ -11,6 +11,9 @@ public sealed class DuyguEgitimSatiri
     /// <summary>0 = Negatif, 1 = Notr, 2 = Pozitif (Sentiment enum sırası).</summary>
     [LoadColumn(1)]
     public uint Label { get; set; }
+
+    /// <summary>Sınıf dengesizliğini yumuşatmak için yalnızca eğitim setinde hesaplanan örnek ağırlığı.</summary>
+    public float Weight { get; set; } = 1f;
 }
 
 /// <summary>ML.NET tahmin çıktısı.</summary>

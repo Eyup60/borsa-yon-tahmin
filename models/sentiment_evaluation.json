@@ -1,12 +1,12 @@
 {
-  "EgitimZamani": "2026-12-18T17:51:55.634223Z",
-  "EgitimSayisi": 170,
-  "TestSayisi": 30,
-  "Dogruluk": 0.766667,
-  "MakroDogruluk": 0.583333,
-  "MakroF1": 0.638624,
-  "MakroAuc": 0.832333,
-  "LogLoss": 0.684632,
+  "EgitimZamani": "2026-12-19T07:55:19.163032Z",
+  "EgitimSayisi": 160,
+  "TestSayisi": 40,
+  "Dogruluk": 0.7,
+  "MakroDogruluk": 0.548942,
+  "MakroF1": 0.58783,
+  "MakroAuc": 0.73947,
+  "LogLoss": 0.922635,
   "Siniflar": [
     "Negatif",
     "N\u00F6tr",
@@ -15,41 +15,41 @@
   "SinifSonuclari": [
     {
       "Sinif": "Negatif",
-      "Destek": 5,
+      "Destek": 7,
       "Precision": 1,
-      "Recall": 0.4,
-      "F1": 0.571429
+      "Recall": 0.285714,
+      "F1": 0.444444
     },
     {
       "Sinif": "N\u00F6tr",
-      "Destek": 20,
-      "Precision": 0.76,
-      "Recall": 0.95,
-      "F1": 0.844444
+      "Destek": 24,
+      "Precision": 0.6875,
+      "Recall": 0.916667,
+      "F1": 0.785714
     },
     {
       "Sinif": "Pozitif",
-      "Destek": 5,
+      "Destek": 9,
       "Precision": 0.666667,
-      "Recall": 0.4,
-      "F1": 0.5
+      "Recall": 0.444444,
+      "F1": 0.533333
     }
   ],
   "KarisiklikMatrisi": [
     [
       2,
-      3,
+      5,
       0
     ],
     [
       0,
-      19,
-      1
+      22,
+      2
     ],
     [
       0,
-      3,
-      2
+      5,
+      4
     ]
   ],
   "KaynakDosyalar": [

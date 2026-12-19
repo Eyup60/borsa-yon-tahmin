@@ -614,12 +614,11 @@ public sealed class SqliteMarketDataRepository(
             foreach (var day in days)
             {
                 var dayItems = new List<NewsItem>();
-                if (stockByDay.TryGetValue((symbol, day), out var symItems))
+                if (stockByDay.TryGetValue((symbol, day), out var symItems) && symItems.Count > 0)
                 {
                     dayItems.AddRange(symItems);
                 }
-
-                if (generalByDay.TryGetValue(day, out var genItems))
+                else if (generalByDay.TryGetValue(day, out var genItems))
                 {
                     dayItems.AddRange(genItems);
                 }

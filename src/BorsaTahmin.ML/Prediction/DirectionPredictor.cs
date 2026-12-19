@@ -98,10 +98,12 @@ public sealed class DirectionPredictor : IDirectionPredictor
         var stratejiA = StratejiGetir(ModelNames.A);
         var stratejiB = StratejiGetir(ModelNames.B);
 
-        var (modelA, dogrulamaAccA) = DogrulamaIleEnIyiModeliSec(ml, stratejiA, egitimData, dogrulamaData, dogrulamaSatirlari);
+        var (modelA, dogrulamaAccA, leavesA, treesA, minLeafA) =
+            DogrulamaIleEnIyiModeliSec(ml, stratejiA, egitimData, dogrulamaData, dogrulamaSatirlari, egitimSayisi);
         var metrikA = Degerlendir(ml, stratejiA.ModelName, modelA, testData, testSatirlari);
 
-        var (modelB, dogrulamaAccB) = DogrulamaIleEnIyiModeliSec(ml, stratejiB, egitimData, dogrulamaData, dogrulamaSatirlari);
+        var (modelB, dogrulamaAccB, leavesB, treesB, minLeafB) =
+            DogrulamaIleEnIyiModeliSec(ml, stratejiB, egitimData, dogrulamaData, dogrulamaSatirlari, egitimSayisi);
         var metrikB = Degerlendir(ml, stratejiB.ModelName, modelB, testData, testSatirlari);
 
         _modelStore.Save(modelA, egitimData.Schema, stratejiA.ModelFileName);
@@ -111,7 +113,9 @@ public sealed class DirectionPredictor : IDirectionPredictor
         double cogunlukBaseline = HesaplaCogunlukBaseline(egitimSatirlari, testSatirlari);
         double dunkuYonBaseline = HesaplaDunkuYonBaseline(testSatirlari);
         var hisseBazli = HesaplaHisseBazliSonuclar(ml, modelA, modelB, testHam, testSatirlari);
-        var walkForward = sirali.Count >= 50 ? WalkForwardDogrula(sirali, katSayisi: 4) : null;
+        var walkForward = sirali.Count >= 50
+            ? WalkForwardDogrula(sirali, katSayisi: 4, (leavesA, treesA, minLeafA), (leavesB, treesB, minLeafB))
+            : null;
         int egitimHaberli = egitimHam.Count(x => x.HaberSayisi > 0);
         int testHaberli = testHam.Count(x => x.HaberSayisi > 0);
         double egitimHaberOrani = egitimSayisi > 0 ? (double)egitimHaberli / egitimSayisi : 0.0;
@@ -171,7 +175,18 @@ public sealed class DirectionPredictor : IDirectionPredictor
     }
 
     /// <summary>Genişleyen pencere (Walk-Forward) doğrulama çalıştırır (ZS-08).</summary>
-    public WalkForwardSonucu WalkForwardDogrula(IReadOnlyList<HibritOzellikSatiri> satirlar, int katSayisi = 4)
+    public WalkForwardSonucu WalkForwardDogrula(IReadOnlyList<HibritOzellikSatiri> satirlar, int katSayisi = 4) =>
+        WalkForwardDogrula(
+            satirlar,
+            katSayisi,
+            (_numberOfLeaves, _numberOfTrees, _minExampleCountPerLeaf),
+            (_numberOfLeaves, _numberOfTrees, _minExampleCountPerLeaf));
+
+    private WalkForwardSonucu WalkForwardDogrula(
+        IReadOnlyList<HibritOzellikSatiri> satirlar,
+        int katSayisi,
+        (int Leaves, int Trees, int MinLeaf) paramsA,
+        (int Leaves, int Trees, int MinLeaf) paramsB)
     {
         if (satirlar is null || satirlar.Count < 40)
             throw new ArgumentException("Walk-Forward doğrulama için en az 40 satır gereklidir.", nameof(satirlar));
@@ -198,8 +213,8 @@ public sealed class DirectionPredictor : IDirectionPredictor
             var egitimView = ml.Data.LoadFromEnumerable(egitimGirdi);
             var testView = ml.Data.LoadFromEnumerable(testGirdi);
 
-            var mA = stratejiA.Train(ml, egitimView, _numberOfLeaves, _numberOfTrees, _minExampleCountPerLeaf);
-            var mB = stratejiB.Train(ml, egitimView, _numberOfLeaves, _numberOfTrees, _minExampleCountPerLeaf);
+            var mA = stratejiA.Train(ml, egitimView, paramsA.Leaves, paramsA.Trees, paramsA.MinLeaf);
+            var mB = stratejiB.Train(ml, egitimView, paramsB.Leaves, paramsB.Trees, paramsB.MinLeaf);
 
             var metrikA = Degerlendir(ml, stratejiA.ModelName, mA, testView, testGirdi);
             var metrikB = Degerlendir(ml, stratejiB.ModelName, mB, testView, testGirdi);
@@ -280,45 +295,52 @@ public sealed class DirectionPredictor : IDirectionPredictor
             : new HybridDirectionStrategy();
     }
 
-    private (ITransformer EnIyiModel, double DogrulamaAccuracy) DogrulamaIleEnIyiModeliSec(
+    private (ITransformer EnIyiModel, double DogrulamaAccuracy, int Leaves, int Trees, int MinLeaf) DogrulamaIleEnIyiModeliSec(
         MLContext ml,
         IDirectionModelStrategy strateji,
         IDataView egitimData,
         IDataView? dogrulamaData,
-        List<ModelGirdiSatiri> dogrulamaSatirlari)
+        List<ModelGirdiSatiri> dogrulamaSatirlari,
+        int egitimSayisi)
     {
+        int maxMinLeaf = Math.Max(_minExampleCountPerLeaf, Math.Min(80, Math.Max(5, egitimSayisi / 12)));
         var adaylar = new (int Leaves, int Trees, int MinLeaf)[]
         {
             (_numberOfLeaves, _numberOfTrees, _minExampleCountPerLeaf),
             (Math.Max(8, _numberOfLeaves / 2), Math.Max(50, _numberOfTrees - 30), _minExampleCountPerLeaf),
-            (Math.Min(40, _numberOfLeaves + 10), _numberOfTrees + 40, _minExampleCountPerLeaf)
+            (4, 35, Math.Min(60, maxMinLeaf)),
+            (6, 50, Math.Min(40, maxMinLeaf)),
+            (8, 60, Math.Min(25, maxMinLeaf)),
+            (12, 40, Math.Min(50, maxMinLeaf))
         };
 
         if (dogrulamaData is null || dogrulamaSatirlari.Count < 4)
         {
             var varsayilan = strateji.Train(ml, egitimData, _numberOfLeaves, _numberOfTrees, _minExampleCountPerLeaf);
-            return (varsayilan, 0.0);
+            return (varsayilan, 0.0, _numberOfLeaves, _numberOfTrees, _minExampleCountPerLeaf);
         }
 
         ITransformer? enIyiModel = null;
         double enIyiSkor = double.NegativeInfinity;
         double enIyiAccuracy = 0.0;
+        var enIyiParametre = (_numberOfLeaves, _numberOfTrees, _minExampleCountPerLeaf);
 
         foreach (var (leaves, trees, minLeaf) in adaylar.Distinct())
         {
             var adayModel = strateji.Train(ml, egitimData, leaves, trees, minLeaf);
             var valMetrik = Degerlendir(ml, strateji.ModelName, adayModel, dogrulamaData, dogrulamaSatirlari);
-            double bilesikSkor = valMetrik.Accuracy + (0.25 * valMetrik.F1);
+            double bilesikSkor = valMetrik.Accuracy + (0.25 * valMetrik.F1) + (0.25 * (valMetrik.Auc - 0.5));
 
             if (bilesikSkor > enIyiSkor)
             {
                 enIyiSkor = bilesikSkor;
                 enIyiModel = adayModel;
                 enIyiAccuracy = valMetrik.Accuracy;
+                enIyiParametre = (leaves, trees, minLeaf);
             }
         }
 
-        return (enIyiModel!, enIyiAccuracy);
+        return (enIyiModel!, enIyiAccuracy, enIyiParametre.Item1, enIyiParametre.Item2, enIyiParametre.Item3);
     }
 
     private static List<HisseKarsilastirmaSatiri> HesaplaHisseBazliSonuclar(
@@ -418,7 +440,7 @@ public sealed class DirectionPredictor : IDirectionPredictor
         SsaTrend = s.SsaTrend,
         Xu100Getiri = s.Xu100Getiri,
         GunlukDuyguSkoru = s.GunlukDuyguSkoru,
-        HaberSayisi = s.HaberSayisi,
+        HaberSayisi = MathF.Log(1f + MathF.Max(0f, s.HaberSayisi)),
         Label = s.ErtesiGunYukselis
     };
 

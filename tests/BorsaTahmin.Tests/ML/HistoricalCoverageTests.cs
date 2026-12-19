@@ -130,6 +130,20 @@ public sealed class HistoricalCoverageTests : IDisposable
                 NullLogger<PredictionPanelViewModel>.Instance);
 
             Assert.Contains("Haber kapsama: Eğitim %80,0 / Test %100,0", vm.TestPeriodText, StringComparison.Ordinal);
+            Assert.False(vm.IsSentimentGainAccNegative);
+            Assert.False(vm.IsSentimentGainF1Negative);
+            Assert.False(vm.IsSentimentGainAucNegative);
+
+            var negRapor = new EgitimKarsilastirmaSonucu(
+                new ModelMetrics("A", DateTime.UtcNow, 0.56, 0.52, 0.55),
+                new ModelMetrics("B", DateTime.UtcNow, 0.50, 0.44, 0.49),
+                -0.06, -0.08, -0.06, 0.54, 0.48, 100, 20, 30);
+            modelStore.WriteComparisonReport(negRapor);
+            vm.RefreshMetrics();
+
+            Assert.True(vm.IsSentimentGainAccNegative);
+            Assert.True(vm.IsSentimentGainF1Negative);
+            Assert.True(vm.IsSentimentGainAucNegative);
         }
         finally
         {
