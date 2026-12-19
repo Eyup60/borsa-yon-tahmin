@@ -206,4 +206,25 @@ public sealed class ChartAndPredictionHistoryTests
             }
         }
     }
+
+    [Fact]
+    public void HesaplaDuyguEgrisi_Ema3KullanirVeEksikseHesaplar()
+    {
+        var day = new DateOnly(2026, 12, 1);
+        var liste = new List<DailySentiment>
+        {
+            new() { Symbol = "ASELS", TradingDay = day, Score = 0.80, NewsCount = 3, Ema3 = null },
+            new() { Symbol = "ASELS", TradingDay = day.AddDays(1), Score = -0.20, NewsCount = 2, Ema3 = null },
+            new() { Symbol = "ASELS", TradingDay = day.AddDays(2), Score = 0.50, NewsCount = 4, Ema3 = 0.42 },
+            new() { Symbol = "ASELS", TradingDay = day.AddDays(3), Score = 1.50, NewsCount = 1, Ema3 = 1.40 },
+        };
+
+        var egri = PriceChartView.HesaplaDuyguEgrisi(liste);
+
+        Assert.Equal(4, egri.Length);
+        Assert.Equal(0.80, egri[0], precision: 4); // İlk gün Ema3 yok -> Score
+        Assert.Equal(0.30, egri[1], precision: 4); // 0.5 * (-0.20) + 0.5 * 0.80
+        Assert.Equal(0.42, egri[2], precision: 4); // Kayıtlı Ema3 doğrudan kullanılır
+        Assert.Equal(1.00, egri[3], precision: 4); // [-1, +1] aralığına kırpılır
+    }
 }
