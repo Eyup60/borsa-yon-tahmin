@@ -121,7 +121,9 @@ public sealed partial class ChartViewModel(
         var sentiment = Sentiments.FirstOrDefault(s => s.TradingDay == bar.Date);
         HoverText = sentiment is null
             ? FormatBar(bar)
-            : string.Create(Turkish, $"{FormatBar(bar)} · Duygu {sentiment.Score:+0.00;-0.00;0.00} ({sentiment.NewsCount} haber)");
+            : sentiment.Ema3 is { } ema && double.IsFinite(ema)
+                ? string.Create(Turkish, $"{FormatBar(bar)} · Duygu {sentiment.Score:+0.00;-0.00;0.00} ({sentiment.NewsCount} haber) · EMA3 {ema:+0.00;-0.00;0.00}")
+                : string.Create(Turkish, $"{FormatBar(bar)} · Duygu {sentiment.Score:+0.00;-0.00;0.00} ({sentiment.NewsCount} haber)");
         return bar;
     }
 

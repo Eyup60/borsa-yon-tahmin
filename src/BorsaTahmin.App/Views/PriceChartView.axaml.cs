@@ -150,11 +150,11 @@ public partial class PriceChartView : UserControl
 
                 var orderedSentiments = sentiments.OrderBy(s => s.TradingDay).ToList();
                 var sx = orderedSentiments.Select(s => s.TradingDay.ToDateTime(TimeOnly.MinValue).ToOADate()).ToArray();
-                var sy = orderedSentiments.Select(s => Math.Clamp(s.Score, -1.0, 1.0)).ToArray();
+                var sy = HesaplaDuyguEgrisi(orderedSentiments);
 
                 var scatter = PricePlot.Plot.Add.Scatter(sx, sy, ChartTheme.Sentiment);
-                scatter.LineWidth = 1.8f;
-                scatter.MarkerSize = 4f;
+                scatter.LineWidth = 2.0f;
+                scatter.MarkerSize = 2.5f;
                 scatter.Axes.YAxis = PricePlot.Plot.Axes.Left;
 
                 PricePlot.Plot.Axes.SetLimitsY(-1.05, 1.05, PricePlot.Plot.Axes.Left);
@@ -184,6 +184,38 @@ public partial class PriceChartView : UserControl
 
         PricePlot.Refresh();
         VolumePlot.Refresh();
+    }
+
+    /// <summary>
+    /// Duygu eksenini yumuşatılmış EMA3 serisiyle üretir; veritabanında Ema3 eksikse
+    /// kronolojik olarak (alpha = 0,5) hesaplar ve [-1, +1] aralığına kırpar.
+    /// </summary>
+    internal static double[] HesaplaDuyguEgrisi(IReadOnlyList<BorsaTahmin.Core.Entities.DailySentiment> orderedSentiments)
+    {
+        var sonuc = new double[orderedSentiments.Count];
+        double? oncekiEma = null;
+
+        for (int i = 0; i < orderedSentiments.Count; i++)
+        {
+            var s = orderedSentiments[i];
+            double deger;
+            if (s.Ema3 is { } ema && double.IsFinite(ema))
+            {
+                deger = ema;
+            }
+            else
+            {
+                deger = oncekiEma.HasValue
+                    ? (0.5 * s.Score) + (0.5 * oncekiEma.Value)
+                    : s.Score;
+            }
+
+            deger = Math.Clamp(deger, -1.0, 1.0);
+            sonuc[i] = deger;
+            oncekiEma = deger;
+        }
+
+        return sonuc;
     }
 
     // Sol/sağ boşluklar iki grafikte aynı olmalı ki tarihler hizalansın.
