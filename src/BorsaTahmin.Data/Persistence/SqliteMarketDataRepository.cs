@@ -504,6 +504,14 @@ public sealed class SqliteMarketDataRepository(
             .ToListAsync(ct);
     }
 
+    public async Task<(int PriceCount, int NewsCount)> GetTotalRecordCountsAsync(CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var priceCount = await db.Prices.CountAsync(ct);
+        var newsCount = await db.News.CountAsync(ct);
+        return (priceCount, newsCount);
+    }
+
     /// <summary>
     /// Veritabanındaki tüm haberleri duygu modeliyle toplu puanlar ve her hisse × işlem günü için
     /// <see cref="DailySentiment"/> (S_d, haber sayısı ve EMA3) değerlerini tek işlemde günceller.
