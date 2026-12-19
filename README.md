@@ -46,6 +46,7 @@
 
 ## Gereksinimler
 
+- **Visual Studio 2026** (veya `.NET 10 SDK` destekli güncel Visual Studio) — *.NET Desktop Development* iş yüküyle
 - [.NET 10 SDK](https://dotnet.microsoft.com/) (`global.json`: `10.0.100`, `rollForward: latestFeature`)
 - Masaüstü grafik arayüzü Windows, macOS (Apple Silicon / Intel) ve Linux üzerinde Avalonia ile çalışır.
 
@@ -53,21 +54,23 @@
 
 ## Kurulum ve Çalıştırma
 
-### Masaüstü Uygulamasını Çalıştırma ve İlk Açılış
-```bash
-dotnet run --project src/BorsaTahmin.App
-```
-
-1. **İlk açılışta otomatik kurulum:** Kullanıcı veri klasörü boşsa (`Borsa__UserDataDirectory` ile özel klasör verilebilir) EF Core migration'ları otomatik uygulanır, 16 BIST sembolü (`Stocks`) eklenir ve paketin içindeki `models/` klasöründen eğitilmiş duygu/yön modelleri yüklenir.
-2. **Giriş seçenekleri:**
+### Visual Studio ile Açma ve Çalıştırma (Önerilen)
+1. Depoyu klonlayın veya ZIP olarak indirip bir klasöre çıkarın.
+2. Kök dizindeki **`BorsaTahmin.sln`** çözüm dosyasını **Visual Studio** ile açın. NuGet paketleri otomatik geri yüklenir; yüklenmezse menüden **Build → Restore NuGet Packages** seçin.
+3. *Solution Explorer* penceresinde **`BorsaTahmin.App`** projesine sağ tıklayıp **Set as Startup Project** seçeneğini işaretleyin.
+4. Uygulamayı **`F5`** (Hata Ayıklama ile) veya **`Ctrl + F5`** (Hata Ayıklama olmadan) tuşlarıyla çalıştırın.
+5. **İlk açılışta otomatik kurulum:** Kullanıcı veri klasörü boşsa (`Borsa__UserDataDirectory` ortam değişkeniyle özel klasör verilebilir) EF Core migration'ları otomatik uygulanır, 16 BIST sembolü (`Stocks`) eklenir ve paketin içindeki `models/` klasöründen eğitilmiş duygu/yön modelleri yüklenir.
+6. **Giriş seçenekleri:**
    - **Misafir olarak devam et:** Hesap açmadan **Genel Bakış**, **Model Karşılaştırma**, **Veri Kaynakları** ve **Hesaplamalar** ekranlarını doğrudan inceleyebilirsiniz.
    - **Kayıt Ol / Giriş Yap:** E-posta ve şifreyle yerel hesap açıp **Portföy**, **Profil** (isteğe bağlı 2FA QR kurulumu dahil) ve **Varlıklarım** ekranlarını kullanabilirsiniz.
-3. **Verileri çekme:** Üst çubuktaki **Verileri Güncelle** düğmesine veya `Veri Kaynakları` sayfasına tıklayarak Yahoo Finance, Finans RSS, KAP ve GDELT verilerini yerel `borsa.db` içine indirebilirsiniz.
+7. **Verileri çekme:** Üst çubuktaki **Verileri Güncelle** düğmesine veya `Veri Kaynakları` sayfasına tıklayarak Yahoo Finance, Finans RSS, KAP ve GDELT verilerini yerel `borsa.db` içine indirebilirsiniz.
+8. **Testleri çalıştırma:** Visual Studio menüsünden **Test → Run All Tests** (*Test Explorer*) seçeneğini kullanabilirsiniz.
 
-### Derleme ve Tüm Testleri Çalıştırma
+### Komut Satırından Çalıştırma ve Test (İsteğe Bağlı)
 ```bash
 dotnet restore
 dotnet build BorsaTahmin.sln --no-restore
+dotnet run --project src/BorsaTahmin.App
 dotnet test BorsaTahmin.sln --no-build
 ```
 
@@ -86,11 +89,6 @@ dotnet run --project src/BorsaTahmin.Trainer -- train-direction
 # İsteğe bağlı: Sentetik BIST verisiyle yön modellerini hızlı eğit (--demo)
 dotnet run --project src/BorsaTahmin.Trainer -- train-direction --demo
 ```
-
-### Eğitilmiş Model Sonuçları ve Etiket Verisi Notu
-- **Duygu Analizi Modeli (`models/sentiment_model.zip`):** Yalnızca gerçek finans RSS başlıklarından oluşan [`data/labels/eyup.csv`](data/labels/eyup.csv) (200 başlık: 170 eğitim / 30 test) ile eğitilmiştir. Test sonuçları: Doğruluk `%76,67`, Makro Doğruluk `%58,33`, Makro-F1 `0,6386`, Makro AUC `0,8323`.
-- **Sentetik Örnek Dosyası:** [`data/labels/sentetik-ornekler.csv`](data/labels/sentetik-ornekler.csv) yapay üretilmiş örnek başlıklardan oluşur; **gerçek haber ve el etiketi değildir**, bu nedenle varsayılan model eğitiminden hariç tutulmuştur. Diğer ekip üyelerinin gerçek etiket dosyaları eklendikçe `train-sentiment` ile birleştirilebilir.
-- **Yön Tahmin Modelleri (`models/direction_model_a.zip`, `models/direction_model.zip`):** 15 BIST hissesi (4879 eğitim / 1045 doğrulama / 1046 test satırı, 2026-09-10 .. 2026-12-17) üzerinde Model A ve Model B test doğruluğu `%55,26`, F1 `0,5000`, AUC `0,5519` olarak ölçülmüştür.
 
 ### Dağıtım Paketi Oluşturma
 Uygulama `.zip` ve macOS `.app` paketlerini (`artifacts/` altında) self-contained olarak üretmek için:
