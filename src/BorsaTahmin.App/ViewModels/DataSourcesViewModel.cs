@@ -91,6 +91,12 @@ public sealed partial class DataSourcesViewModel : ViewModelBase
     [ObservableProperty]
     private string _databasePathText = "";
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDatabaseTotals))]
+    private string _databaseTotalsText = "";
+
+    public bool HasDatabaseTotals => !string.IsNullOrWhiteSpace(DatabaseTotalsText);
+
     public async Task LoadAsync(CancellationToken ct = default)
     {
         if (_repository is null)
@@ -127,6 +133,9 @@ public sealed partial class DataSourcesViewModel : ViewModelBase
             {
                 LastUpdatedAt = latestSuccess;
             }
+
+            var (priceCount, newsCount) = await _repository.GetTotalRecordCountsAsync(ct);
+            DatabaseTotalsText = $"{priceCount.ToString("N0", Turkish)} fiyat çubuğu · {newsCount.ToString("N0", Turkish)} haber";
         }
         catch (Exception ex)
         {

@@ -1,8 +1,12 @@
 using BorsaTahmin.App.Messages;
 using BorsaTahmin.App.Services;
 using BorsaTahmin.App.ViewModels;
+using BorsaTahmin.Core.Entities;
+using BorsaTahmin.Data.Persistence;
 using BorsaTahmin.Data.Services;
 using CommunityToolkit.Mvvm.Messaging;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -131,5 +135,46 @@ public sealed class DataSourcesViewModelTests
         Assert.Contains("1 hatalı", vm.LastSummaryText);
         Assert.True(refreshed);
         Assert.False(errors.HasMessage);
+    }
+
+    [Fact]
+    public async Task LoadAsync_VeritabanindakiToplamFiyatVeHaberSayisiniGosterir()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var conn = new SqliteConnection("Data Source=:memory:");
+        await conn.OpenAsync(ct);
+
+        var dbOptions = new DbContextOptionsBuilder<BorsaDbContext>().UseSqlite(conn).Options;
+        var appOptions = Options.Create(TestServices.CreateOptions());
+        var repository = new SqliteMarketDataRepository(new TestDbFactory(dbOptions), appOptions);
+        await repository.EnsureInitializedAsync(ct);
+
+        await repository.UpsertPricesAsync([
+            new PriceBar { Symbol = "THYAO", Date = new DateOnly(2026, 12, 16), Open = 300, High = 305, Low = 298, Close = 304, AdjClose = 304, Volume = 1000 },
+            new PriceBar { Symbol = "THYAO", Date = new DateOnly(2026, 12, 17), Open = 304, High = 308, Low = 301, Close = 306, AdjClose = 306, Volume = 1200 },
+        ], ct);
+        await repository.InsertNewNewsAsync([
+            new NewsItem { Symbol = "THYAO", PublishedAt = new DateTime(2026, 12, 17, 10, 0, 0), TradingDay = new DateOnly(2026, 12, 17), Headline = "THYAO yeni sefer duyurdu", Source = "Test", Url = "https://example.test/1" }
+        ], ct);
+
+        var errors = new ErrorHandler(TestServices.CreateNetwork(), NullLogger<ErrorHandler>.Instance);
+        var vm = new DataSourcesViewModel(
+            new WeakReferenceMessenger(),
+            syncService: null,
+            archiveImporter: null,
+            repository,
+            errors,
+            appOptions,
+            NullLogger<DataSourcesViewModel>.Instance);
+
+        await vm.LoadAsync(ct);
+
+        Assert.True(vm.HasDatabaseTotals);
+        Assert.Equal("2 fiyat çubuğu · 1 haber", vm.DatabaseTotalsText);
+    }
+
+    private sealed class TestDbFactory(DbContextOptions<BorsaDbContext> options) : IDbContextFactory<BorsaDbContext>
+    {
+        public BorsaDbContext CreateDbContext() => new(options);
     }
 }
