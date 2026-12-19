@@ -112,6 +112,91 @@ public sealed class HistoricalNewsBackfillTests : IDisposable
         Assert.Contains(dailySentiments, d => d.TradingDay == new DateOnly(2026, 3, 12) && d.NewsCount == 1);
     }
 
+    [Fact]
+    public async Task RecalculateDailySentimentsAsync_HisseHaberiVarsaGenelRssYogunluguSkoruBastirmaz()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        Directory.CreateDirectory(_tempDir);
+        await using var conn = new SqliteConnection("Data Source=:memory:");
+        await conn.OpenAsync(ct);
+
+        var options = Options.Create(new AppOptions
+        {
+            UserDataDirectory = _tempDir,
+            Stocks =
+            [
+                new StockOption { Symbol = "THYAO", Name = "Türk Hava Yolları" },
+                new StockOption { Symbol = "XU100", Name = "BIST 100", IsIndex = true }
+            ]
+        });
+
+        var dbOptions = new DbContextOptionsBuilder<BorsaDbContext>().UseSqlite(conn).Options;
+        var repo = new SqliteMarketDataRepository(new SimpleFactory(dbOptions), options);
+        await repo.EnsureInitializedAsync(ct);
+
+        var dayWithStockNews = new DateOnly(2026, 12, 16);
+        var dayGeneralOnly = new DateOnly(2026, 12, 17);
+
+        var news = new List<NewsItem>
+        {
+            new()
+            {
+                Symbol = "THYAO",
+                PublishedAt = new DateTime(2026, 12, 16, 10, 0, 0),
+                TradingDay = dayWithStockNews,
+                Headline = "THYAO rekor yolcu artışı açıkladı",
+                Source = "AA",
+                Url = "https://haber.test/thyao-pos",
+                PredictedLabel = Sentiment.Pozitif,
+                PPos = 0.85f,
+                PNeg = 0.05f,
+                PNeu = 0.10f
+            },
+            new()
+            {
+                Symbol = null,
+                PublishedAt = new DateTime(2026, 12, 17, 11, 0, 0),
+                TradingDay = dayGeneralOnly,
+                Headline = "BIST genel piyasa özeti",
+                Source = "RSS",
+                Url = "https://haber.test/gen-only",
+                PredictedLabel = Sentiment.Negatif,
+                PPos = 0.10f,
+                PNeg = 0.70f,
+                PNeu = 0.20f
+            }
+        };
+
+        for (int i = 0; i < 10; i++)
+        {
+            news.Add(new NewsItem
+            {
+                Symbol = null,
+                PublishedAt = new DateTime(2026, 12, 16, 11, i, 0),
+                TradingDay = dayWithStockNews,
+                Headline = $"Genel piyasa başlığı {i}",
+                Source = "RSS",
+                Url = $"https://haber.test/gen-{i}",
+                PredictedLabel = Sentiment.Notr,
+                PPos = 0.10f,
+                PNeg = 0.10f,
+                PNeu = 0.80f
+            });
+        }
+
+        await repo.InsertNewNewsAsync(news, ct);
+        await repo.RecalculateDailySentimentsAsync(sentimentService: null, forceRescore: false, ct);
+
+        var sentiments = await repo.GetDailySentimentsAsync("THYAO", new DateOnly(2026, 12, 1), ct);
+        var stockDay = Assert.Single(sentiments, d => d.TradingDay == dayWithStockNews);
+        var fallbackDay = Assert.Single(sentiments, d => d.TradingDay == dayGeneralOnly);
+
+        Assert.Equal(1, stockDay.NewsCount);
+        Assert.Equal(0.80, stockDay.Score, precision: 4);
+        Assert.Equal(1, fallbackDay.NewsCount);
+        Assert.Equal(-0.60, fallbackDay.Score, precision: 4);
+    }
+
     private sealed class FakeHistoricalHttpHandler : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

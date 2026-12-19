@@ -77,10 +77,20 @@ public sealed class SentimentService(ModelStore modelStore) : ISentimentService
             .Where(s => !string.IsNullOrWhiteSpace(s.Headline))
             .ToList();
 
-        var tumVeri = _ml.Data.LoadFromEnumerable(temizSatirlar);
-        var bolunmus = _ml.Data.TrainTestSplit(tumVeri, testFraction: 0.2, seed: 42);
+        var (trainList, testList) = StratifiedSplit(temizSatirlar, testFraction: 0.2, seed: 42);
+        var classCounts = trainList
+            .GroupBy(x => x.Label)
+            .ToDictionary(g => g.Key, g => g.Count());
+        int distinctClasses = Math.Max(1, classCounts.Count);
+        foreach (var row in trainList)
+        {
+            row.Weight = MathF.Sqrt(trainList.Count / (float)(distinctClasses * classCounts[row.Label]));
+        }
 
-        // Kelime (1-2 gram) + Karakter (3-4 gram) n-gram öznitelikleri ve SdcaMaximumEntropy
+        var trainData = _ml.Data.LoadFromEnumerable(trainList);
+        var testData = _ml.Data.LoadFromEnumerable(testList);
+
+        // Kelime (1-2 gram) + Karakter (3-4 gram) n-gram öznitelikleri ve sınıf ağırlıklı SdcaMaximumEntropy
         var pipeline = _ml.Transforms.Conversion
             .MapValueToKey(
                 outputColumnName: "LabelKey",
@@ -106,18 +116,19 @@ public sealed class SentimentService(ModelStore modelStore) : ISentimentService
                 inputColumnNames: nameof(DuyguEgitimSatiri.Headline)))
             .Append(_ml.MulticlassClassification.Trainers.SdcaMaximumEntropy(
                 labelColumnName: "LabelKey",
-                featureColumnName: "Features"))
+                featureColumnName: "Features",
+                exampleWeightColumnName: nameof(DuyguEgitimSatiri.Weight)))
             .Append(_ml.Transforms.Conversion.MapKeyToValue("PredictedLabel"));
 
-        var model = pipeline.Fit(bolunmus.TrainSet);
-        var tahminler = model.Transform(bolunmus.TestSet);
+        var model = pipeline.Fit(trainData);
+        var tahminler = model.Transform(testData);
         var eval = _ml.MulticlassClassification.Evaluate(tahminler, labelColumnName: "LabelKey");
 
         // NLP-06: karışıklık matrisinden sınıf bazında precision / recall / F1, makro-F1 ve bire karşı hepsi AUC.
-        var degerlendirme = Degerlendir(eval, tahminler, bolunmus, kaynakDosyalar, temizSatirlar.Count);
+        var degerlendirme = Degerlendir(eval, tahminler, trainList.Count, testList.Count, kaynakDosyalar, temizSatirlar.Count);
         SonDegerlendirme = degerlendirme;
 
-        modelStore.Save(model, bolunmus.TrainSet.Schema, ModelStore.SentimentModel);
+        modelStore.Save(model, trainData.Schema, ModelStore.SentimentModel);
 
         var metrik = new ModelMetrics(
             ModelName: "Sentiment-SdcaMaxEnt",
@@ -233,10 +244,35 @@ public sealed class SentimentService(ModelStore modelStore) : ISentimentService
             .ToArray();
     }
 
+    private static (List<DuyguEgitimSatiri> Train, List<DuyguEgitimSatiri> Test) StratifiedSplit(
+        IReadOnlyList<DuyguEgitimSatiri> rows,
+        double testFraction,
+        int seed)
+    {
+        var rng = new Random(seed);
+        var train = new List<DuyguEgitimSatiri>();
+        var test = new List<DuyguEgitimSatiri>();
+
+        foreach (var group in rows.GroupBy(r => r.Label).OrderBy(g => g.Key))
+        {
+            var shuffled = group.OrderBy(_ => rng.Next()).ToList();
+            int testCount = shuffled.Count >= 2
+                ? Math.Max(1, (int)Math.Round(shuffled.Count * testFraction))
+                : 0;
+            testCount = Math.Min(testCount, Math.Max(0, shuffled.Count - 1));
+
+            test.AddRange(shuffled.Take(testCount));
+            train.AddRange(shuffled.Skip(testCount));
+        }
+
+        return (train, test);
+    }
+
     private DuyguDegerlendirmesi Degerlendir(
         MulticlassClassificationMetrics eval,
         IDataView tahminler,
-        DataOperationsCatalog.TrainTestData bolunmus,
+        int egitimSayisi,
+        int testSayisi,
         IReadOnlyList<string>? kaynakDosyalar,
         int toplamBaslikSayisi)
     {
@@ -267,8 +303,8 @@ public sealed class SentimentService(ModelStore modelStore) : ISentimentService
 
         return new DuyguDegerlendirmesi(
             EgitimZamani: DateTime.UtcNow,
-            EgitimSayisi: SatirSayisi(bolunmus.TrainSet),
-            TestSayisi: SatirSayisi(bolunmus.TestSet),
+            EgitimSayisi: egitimSayisi,
+            TestSayisi: testSayisi,
             Dogruluk: Math.Round(eval.MicroAccuracy, 6),
             MakroDogruluk: Math.Round(eval.MacroAccuracy, 6),
             MakroF1: Math.Round(makroF1, 6),
@@ -280,9 +316,6 @@ public sealed class SentimentService(ModelStore modelStore) : ISentimentService
             KaynakDosyalar: kaynakDosyalar,
             ToplamBaslikSayisi: toplamBaslikSayisi);
     }
-
-    private int SatirSayisi(IDataView veri) =>
-        _ml.Data.CreateEnumerable<DuyguEgitimSatiri>(veri, reuseRowObject: true).Count();
 
     /// <summary>
     /// Çok sınıflı AUC: her sınıf için "bu sınıf mı, değil mi" (bire karşı hepsi) AUC hesaplanır ve ortalaması alınır.

@@ -512,7 +512,7 @@
                                             <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Prediction.ModelBAccuracyText}" FontSize="12" FontWeight="SemiBold" />
                                             <TextBlock Grid.Row="2" Text="Duygu katkısı (B − A)" Classes="muted" FontSize="12" />
                                             <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Prediction.SentimentGainAccuracyText}" FontSize="12" FontWeight="Bold"
-                                                       Foreground="{StaticResource MintBrush}" />
+                                                       Classes="gain" Classes.down="{Binding Prediction.IsSentimentGainAccNegative}" />
                                         </Grid>
 
                                         <TextBlock Text="{Binding Prediction.StatusMessage}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
@@ -560,13 +560,13 @@
                                         <TextBlock Grid.Row="4" Grid.Column="3" Text="{Binding Prediction.ModelBAucText}" FontWeight="SemiBold" HorizontalAlignment="Right" Margin="0,6" />
 
                                         <Border Grid.Row="5" Grid.ColumnSpan="4" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,1,0,0" Margin="0,8,0,0" />
-                                        <TextBlock Grid.Row="5" Text="Duygu katkısı (Model B − Model A)" FontWeight="Bold" Foreground="{StaticResource MintBrush}" Margin="0,14,0,0" />
+                                        <TextBlock Grid.Row="5" Text="Duygu katkısı (Model B − Model A)" FontWeight="Bold" Foreground="{StaticResource TextBrush}" Margin="0,14,0,0" />
                                         <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding Prediction.SentimentGainAccuracyText}" FontWeight="Bold"
-                                                   Foreground="{StaticResource MintBrush}" HorizontalAlignment="Right" Margin="0,14,0,0" />
+                                                   Classes="gain" Classes.down="{Binding Prediction.IsSentimentGainAccNegative}" HorizontalAlignment="Right" Margin="0,14,0,0" />
                                         <TextBlock Grid.Row="5" Grid.Column="2" Text="{Binding Prediction.SentimentGainF1Text}" FontWeight="Bold"
-                                                   Foreground="{StaticResource MintBrush}" HorizontalAlignment="Right" Margin="0,14,0,0" />
+                                                   Classes="gain" Classes.down="{Binding Prediction.IsSentimentGainF1Negative}" HorizontalAlignment="Right" Margin="0,14,0,0" />
                                         <TextBlock Grid.Row="5" Grid.Column="3" Text="{Binding Prediction.SentimentGainAucText}" FontWeight="Bold"
-                                                   Foreground="{StaticResource MintBrush}" HorizontalAlignment="Right" Margin="0,14,0,0" />
+                                                   Classes="gain" Classes.down="{Binding Prediction.IsSentimentGainAucNegative}" HorizontalAlignment="Right" Margin="0,14,0,0" />
                                     </Grid>
                                 </Border>
 

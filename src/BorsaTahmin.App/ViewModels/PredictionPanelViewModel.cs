@@ -167,6 +167,15 @@ public sealed partial class PredictionPanelViewModel
     private string _sentimentGainAucText = "—";
 
     [ObservableProperty]
+    private bool _isSentimentGainAccNegative;
+
+    [ObservableProperty]
+    private bool _isSentimentGainF1Negative;
+
+    [ObservableProperty]
+    private bool _isSentimentGainAucNegative;
+
+    [ObservableProperty]
     private bool _hasStockBreakdown;
 
     public ObservableCollection<HisseKarsilastirmaItemViewModel> StockRows { get; } = [];
@@ -217,6 +226,9 @@ public sealed partial class PredictionPanelViewModel
             HasMetrics = false;
             HasStockBreakdown = false;
             StockRows.Clear();
+            IsSentimentGainAccNegative = false;
+            IsSentimentGainF1Negative = false;
+            IsSentimentGainAucNegative = false;
             TrainedAtText = "Metrik bulunamadı (Trainer ile eğitin)";
             TestPeriodText = "Test dönemi bilgisi henüz yok";
             return;
@@ -299,6 +311,9 @@ public sealed partial class PredictionPanelViewModel
             SentimentGainAccuracyText = $"{(diffAcc >= 0 ? "+" : "")}{diffAcc.ToString("P2", Turkish)}";
             SentimentGainF1Text = $"{(diffF1 >= 0 ? "+" : "")}{diffF1.ToString("F4", Turkish)}";
             SentimentGainAucText = $"{(diffAuc >= 0 ? "+" : "")}{diffAuc.ToString("F4", Turkish)}";
+            IsSentimentGainAccNegative = diffAcc < 0;
+            IsSentimentGainF1Negative = diffF1 < 0;
+            IsSentimentGainAucNegative = diffAuc < 0;
         }
     }
 

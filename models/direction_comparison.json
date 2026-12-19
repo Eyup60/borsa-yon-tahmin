@@ -1,21 +1,21 @@
 {
   "ModelAMetrik": {
     "ModelName": "A",
-    "TrainedAt": "2026-12-18T18:38:03.609916Z",
-    "Accuracy": 0.5525812619502868,
-    "F1": 0.5,
-    "Auc": 0.5519049478440341
+    "TrainedAt": "2026-12-19T07:55:24.815651Z",
+    "Accuracy": 0.5181644359464627,
+    "F1": 0.47933884297520657,
+    "Auc": 0.5478644874583961
   },
   "ModelBMetrik": {
     "ModelName": "B",
-    "TrainedAt": "2026-12-18T18:38:04.830432Z",
-    "Accuracy": 0.494263862332696,
-    "F1": 0.41931942919868287,
-    "Auc": 0.4889421914802625
+    "TrainedAt": "2026-12-19T07:55:25.61428Z",
+    "Accuracy": 0.52868068833652,
+    "F1": 0.4623773173391494,
+    "Auc": 0.532243729198044
   },
-  "DuyguKatkisiAccuracy": -0.058317399617590804,
-  "DuyguKatkisiF1": -0.08068057080131713,
-  "DuyguKatkisiAuc": -0.06296275636377158,
+  "DuyguKatkisiAccuracy": 0.010516252390057379,
+  "DuyguKatkisiF1": -0.016961525636057184,
+  "DuyguKatkisiAuc": -0.015620758260352141,
   "CogunlukSinifiBaselineAccuracy": 0.5650095602294455,
   "DunkuYonBaselineAccuracy": 0.48661567877629064,
   "EgitimSayisi": 4879,
@@ -23,128 +23,128 @@
   "TestSayisi": 1046,
   "TestBaslangicTarihi": "2026-09-10",
   "TestBitisTarihi": "2026-12-17",
-  "DogrulamaAccuracyA": 0.522488038277512,
-  "DogrulamaAccuracyB": 0.5215311004784688,
+  "DogrulamaAccuracyA": 0.5301435406698565,
+  "DogrulamaAccuracyB": 0.5167464114832536,
   "HisseBazliSonuclar": [
     {
       "Sembol": "AKBNK",
       "TestOrnekSayisi": 69,
-      "ModelAAccuracy": 0.5942028985507246,
-      "ModelBAccuracy": 0.5217391304347826,
-      "ModelBF1": 0.35294117647058826,
-      "DuyguKatkisi": -0.07246376811594202
+      "ModelAAccuracy": 0.4927536231884058,
+      "ModelBAccuracy": 0.5507246376811594,
+      "ModelBF1": 0.39215686274509803,
+      "DuyguKatkisi": 0.0579710144927536
     },
     {
       "Sembol": "ASELS",
       "TestOrnekSayisi": 69,
-      "ModelAAccuracy": 0.5217391304347826,
-      "ModelBAccuracy": 0.43478260869565216,
-      "ModelBF1": 0.4,
-      "DuyguKatkisi": -0.08695652173913043
+      "ModelAAccuracy": 0.5362318840579711,
+      "ModelBAccuracy": 0.4057971014492754,
+      "ModelBF1": 0.36923076923076925,
+      "DuyguKatkisi": -0.13043478260869568
     },
     {
       "Sembol": "BIMAS",
       "TestOrnekSayisi": 70,
       "ModelAAccuracy": 0.5,
-      "ModelBAccuracy": 0.5,
-      "ModelBF1": 0.4444444444444444,
-      "DuyguKatkisi": 0
+      "ModelBAccuracy": 0.4714285714285714,
+      "ModelBF1": 0.4307692307692308,
+      "DuyguKatkisi": -0.02857142857142858
     },
     {
       "Sembol": "EREGL",
       "TestOrnekSayisi": 70,
       "ModelAAccuracy": 0.6285714285714286,
-      "ModelBAccuracy": 0.5571428571428572,
-      "ModelBF1": 0.4918032786885246,
-      "DuyguKatkisi": -0.0714285714285714
+      "ModelBAccuracy": 0.6428571428571429,
+      "ModelBF1": 0.5901639344262295,
+      "DuyguKatkisi": 0.014285714285714346
     },
     {
       "Sembol": "FROTO",
       "TestOrnekSayisi": 70,
-      "ModelAAccuracy": 0.45714285714285713,
+      "ModelAAccuracy": 0.4,
       "ModelBAccuracy": 0.4142857142857143,
-      "ModelBF1": 0.2807017543859649,
-      "DuyguKatkisi": -0.042857142857142816
+      "ModelBF1": 0.3492063492063492,
+      "DuyguKatkisi": 0.01428571428571429
     },
     {
       "Sembol": "GARAN",
       "TestOrnekSayisi": 69,
-      "ModelAAccuracy": 0.6086956521739131,
-      "ModelBAccuracy": 0.5362318840579711,
-      "ModelBF1": 0.42857142857142855,
-      "DuyguKatkisi": -0.07246376811594202
+      "ModelAAccuracy": 0.5797101449275363,
+      "ModelBAccuracy": 0.5217391304347826,
+      "ModelBF1": 0.4406779661016949,
+      "DuyguKatkisi": -0.05797101449275366
     },
     {
       "Sembol": "ISCTR",
       "TestOrnekSayisi": 70,
-      "ModelAAccuracy": 0.5857142857142857,
-      "ModelBAccuracy": 0.5142857142857142,
-      "ModelBF1": 0.41379310344827586,
-      "DuyguKatkisi": -0.07142857142857151
+      "ModelAAccuracy": 0.6142857142857143,
+      "ModelBAccuracy": 0.7,
+      "ModelBF1": 0.6181818181818182,
+      "DuyguKatkisi": 0.08571428571428563
     },
     {
       "Sembol": "KCHOL",
       "TestOrnekSayisi": 70,
-      "ModelAAccuracy": 0.5714285714285714,
-      "ModelBAccuracy": 0.5285714285714286,
-      "ModelBF1": 0.42105263157894735,
-      "DuyguKatkisi": -0.042857142857142816
+      "ModelAAccuracy": 0.5571428571428572,
+      "ModelBAccuracy": 0.5857142857142857,
+      "ModelBF1": 0.5084745762711864,
+      "DuyguKatkisi": 0.02857142857142858
     },
     {
       "Sembol": "PGSUS",
       "TestOrnekSayisi": 70,
-      "ModelAAccuracy": 0.5142857142857142,
-      "ModelBAccuracy": 0.45714285714285713,
-      "ModelBF1": 0.40625,
-      "DuyguKatkisi": -0.057142857142857106
+      "ModelAAccuracy": 0.5,
+      "ModelBAccuracy": 0.5857142857142857,
+      "ModelBF1": 0.5396825396825397,
+      "DuyguKatkisi": 0.08571428571428574
     },
     {
       "Sembol": "SAHOL",
       "TestOrnekSayisi": 70,
-      "ModelAAccuracy": 0.5714285714285714,
-      "ModelBAccuracy": 0.5571428571428572,
-      "ModelBF1": 0.4918032786885246,
-      "DuyguKatkisi": -0.014285714285714235
+      "ModelAAccuracy": 0.5428571428571428,
+      "ModelBAccuracy": 0.5714285714285714,
+      "ModelBF1": 0.4827586206896552,
+      "DuyguKatkisi": 0.02857142857142858
     },
     {
       "Sembol": "SISE",
       "TestOrnekSayisi": 70,
-      "ModelAAccuracy": 0.5285714285714286,
-      "ModelBAccuracy": 0.38571428571428573,
-      "ModelBF1": 0.29508196721311475,
-      "DuyguKatkisi": -0.14285714285714285
+      "ModelAAccuracy": 0.4714285714285714,
+      "ModelBAccuracy": 0.5,
+      "ModelBF1": 0.38596491228070173,
+      "DuyguKatkisi": 0.02857142857142858
     },
     {
       "Sembol": "TCELL",
       "TestOrnekSayisi": 70,
-      "ModelAAccuracy": 0.5,
-      "ModelBAccuracy": 0.4714285714285714,
-      "ModelBF1": 0.4126984126984127,
-      "DuyguKatkisi": -0.02857142857142858
+      "ModelAAccuracy": 0.45714285714285713,
+      "ModelBAccuracy": 0.4857142857142857,
+      "ModelBF1": 0.4375,
+      "DuyguKatkisi": 0.02857142857142858
     },
     {
       "Sembol": "THYAO",
       "TestOrnekSayisi": 69,
-      "ModelAAccuracy": 0.5652173913043478,
-      "ModelBAccuracy": 0.4492753623188406,
-      "ModelBF1": 0.40625,
-      "DuyguKatkisi": -0.1159420289855072
+      "ModelAAccuracy": 0.4782608695652174,
+      "ModelBAccuracy": 0.4782608695652174,
+      "ModelBF1": 0.4857142857142857,
+      "DuyguKatkisi": 0
     },
     {
       "Sembol": "TUPRS",
       "TestOrnekSayisi": 70,
-      "ModelAAccuracy": 0.4857142857142857,
-      "ModelBAccuracy": 0.4857142857142857,
-      "ModelBF1": 0.45454545454545453,
-      "DuyguKatkisi": 0
+      "ModelAAccuracy": 0.42857142857142855,
+      "ModelBAccuracy": 0.44285714285714284,
+      "ModelBF1": 0.4,
+      "DuyguKatkisi": 0.01428571428571429
     },
     {
       "Sembol": "YKBNK",
       "TestOrnekSayisi": 70,
-      "ModelAAccuracy": 0.6571428571428571,
-      "ModelBAccuracy": 0.6,
-      "ModelBF1": 0.5625,
-      "DuyguKatkisi": -0.05714285714285716
+      "ModelAAccuracy": 0.5857142857142857,
+      "ModelBAccuracy": 0.5714285714285714,
+      "ModelBF1": 0.5161290322580645,
+      "DuyguKatkisi": -0.014285714285714346
     }
   ],
   "WalkForward": {
@@ -154,41 +154,41 @@
         "BaslangicTarihi": "2025-06-30",
         "BitisTarihi": "2025-11-10",
         "TestOrnekSayisi": 1394,
-        "ModelAAccuracy": 0.5107604017216643,
-        "ModelBAccuracy": 0.5150645624103299
+        "ModelAAccuracy": 0.5200860832137734,
+        "ModelBAccuracy": 0.5078909612625538
       },
       {
         "KatNo": 2,
         "BaslangicTarihi": "2025-11-10",
         "BitisTarihi": "2026-03-23",
         "TestOrnekSayisi": 1394,
-        "ModelAAccuracy": 0.5351506456241033,
-        "ModelBAccuracy": 0.5416068866571019
+        "ModelAAccuracy": 0.5157819225251076,
+        "ModelBAccuracy": 0.5078909612625538
       },
       {
         "KatNo": 3,
         "BaslangicTarihi": "2026-03-23",
         "BitisTarihi": "2026-08-10",
         "TestOrnekSayisi": 1394,
-        "ModelAAccuracy": 0.503586800573888,
-        "ModelBAccuracy": 0.5028694404591105
+        "ModelAAccuracy": 0.5186513629842181,
+        "ModelBAccuracy": 0.4964131994261119
       },
       {
         "KatNo": 4,
         "BaslangicTarihi": "2026-08-10",
         "BitisTarihi": "2026-12-17",
         "TestOrnekSayisi": 1394,
-        "ModelAAccuracy": 0.5164992826398852,
-        "ModelBAccuracy": 0.49784791965566716
+        "ModelAAccuracy": 0.5236728837876614,
+        "ModelBAccuracy": 0.5100430416068866
       }
     ],
-    "OrtalamaModelAAccuracy": 0.5164992826398852,
-    "OrtalamaModelBAccuracy": 0.5143472022955524,
-    "OrtalamaDuyguKatkisi": -0.002152080344332785
+    "OrtalamaModelAAccuracy": 0.5195480631276901,
+    "OrtalamaModelBAccuracy": 0.5055595408895266,
+    "OrtalamaDuyguKatkisi": -0.013988522238163492
   },
   "EgitimHaberliSatirSayisi": 4721,
-  "TestHaberliSatirSayisi": 921,
+  "TestHaberliSatirSayisi": 922,
   "EgitimHaberKapsamaOrani": 0.9676163148186103,
-  "TestHaberKapsamaOrani": 0.8804971319311663,
+  "TestHaberKapsamaOrani": 0.8814531548757171,
   "EgitimDonemNotu": "2025-02-05 .. 2026-12-17"
 }

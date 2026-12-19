@@ -116,4 +116,39 @@ public sealed class SentimentEvaluationTests
             }
         }
     }
+
+    [Fact]
+    public void EgitVeKaydet_DengesizVerideKatmanliBolmeIleTumSiniflarTestteYerAlir()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "borsa-duygu-strat-" + Guid.NewGuid().ToString("N"));
+        var store = new ModelStore(new MLContext(seed: 42),
+            Options.Create(new AppOptions { UserDataDirectory = folder }), NullLogger<ModelStore>.Instance);
+        var service = new SentimentService(store);
+
+        var rows = new List<DuyguEgitimSatiri>();
+        for (var i = 0; i < 60; i++)
+            rows.Add(new DuyguEgitimSatiri { Headline = $"Şirket genel kurul gündemi {i} maddesini duyurdu", Label = 1 });
+        for (var i = 0; i < 23; i++)
+            rows.Add(new DuyguEgitimSatiri { Headline = $"Şirket {i} yeni sipariş ve kâr artışı açıkladı", Label = 2 });
+        for (var i = 0; i < 17; i++)
+            rows.Add(new DuyguEgitimSatiri { Headline = $"Şirket {i} zarar ve soruşturma nedeniyle düştü", Label = 0 });
+
+        try
+        {
+            service.EgitVeKaydet(rows, ["dengesiz-test.csv"]);
+            var eval = service.SonDegerlendirme;
+
+            Assert.NotNull(eval);
+            Assert.Equal(3, eval.SinifSonuclari.Count);
+            Assert.All(eval.SinifSonuclari, s => Assert.True(s.Destek > 0));
+            Assert.Equal(100, eval.EgitimSayisi + eval.TestSayisi);
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+    }
 }
