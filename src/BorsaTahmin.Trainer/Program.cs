@@ -513,6 +513,8 @@ static void KarsilastirmaTablosuYazdir(EgitimKarsilastirmaSonucu sonuc)
     Console.WriteLine($"Haber Kapsama (Eğitim/Test)  : {sonuc.EgitimHaberliSatirSayisi}/{sonuc.EgitimSayisi} ({sonuc.EgitimHaberKapsamaOrani:P1}) | {sonuc.TestHaberliSatirSayisi}/{sonuc.TestSayisi} ({sonuc.TestHaberKapsamaOrani:P1})");
     if (sonuc.EgitimHaberKapsamaOrani < 0.05)
         Console.WriteLine("UYARI: Eğitim dönemindeki satırların <%5'inde haber var; Model B fark üretemeyebilir (fetch-history veya --news-only kullanın).");
+    if (sonuc.SecilenAlgoritmaA is not null || sonuc.SecilenAlgoritmaB is not null)
+        Console.WriteLine($"Algoritma (A / B)            : {sonuc.SecilenAlgoritmaA ?? "-"} / {sonuc.SecilenAlgoritmaB ?? "-"}");
     Console.WriteLine($"Doğrulama Accuracy (A / B)   : {sonuc.DogrulamaAccuracyA:P2} / {sonuc.DogrulamaAccuracyB:P2}");
     Console.WriteLine();
     Console.WriteLine($"{"Model",-28} {"Accuracy",10} {"F1",10} {"AUC",10}");
@@ -523,6 +525,25 @@ static void KarsilastirmaTablosuYazdir(EgitimKarsilastirmaSonucu sonuc)
     Console.WriteLine($"{"Model B (Fiyat + Duygu)",-28} {sonuc.ModelBMetrik.Accuracy,10:P2} {sonuc.ModelBMetrik.F1,10:F4} {sonuc.ModelBMetrik.Auc,10:F4}");
     Console.WriteLine(new string('-', 62));
     Console.WriteLine($"Duygu Katkısı (B - A)        : Accuracy {sonuc.DuyguKatkisiAccuracy:+0.00%;-0.00%;0.00%} | F1 {sonuc.DuyguKatkisiF1:+0.0000;-0.0000;0.0000} | AUC {sonuc.DuyguKatkisiAuc:+0.0000;-0.0000;0.0000}");
+
+    if (sonuc.YuksekGuven is { } yg)
+    {
+        var tr = CultureInfo.GetCultureInfo("tr-TR");
+        string metinA = yg.ModelAOrnekSayisi > 0
+            ? string.Create(tr, $"{yg.ModelAAccuracy:P2} ({yg.ModelAOrnekSayisi} örnek)")
+            : "0 örnek";
+        string metinB = yg.ModelBOrnekSayisi > 0
+            ? string.Create(tr, $"{yg.ModelBAccuracy:P2} ({yg.ModelBOrnekSayisi} örnek)")
+            : "0 örnek";
+        Console.WriteLine(string.Create(tr, $"Yüksek Güvenli (≥{yg.Esik:P0})       : Model A = {metinA} | Model B = {metinB}"));
+    }
+
+    if (sonuc.BesGunUfuk is { } bg)
+    {
+        var tr = CultureInfo.GetCultureInfo("tr-TR");
+        Console.WriteLine(string.Create(tr,
+            $"5 İşlem Günü (Haftalık) Ufuk : Test={bg.TestSayisi} | Baseline={bg.CogunlukBaselineAccuracy:P2} | A={bg.ModelAAccuracy:P2} | B={bg.ModelBAccuracy:P2} (AUC {bg.ModelBAuc:F4})"));
+    }
 
     if (sonuc.HisseBazliSonuclar is { Count: > 0 })
     {

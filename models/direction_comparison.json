@@ -1,14 +1,14 @@
 {
   "ModelAMetrik": {
     "ModelName": "A",
-    "TrainedAt": "2026-12-19T08:15:36.047132Z",
+    "TrainedAt": "2026-12-19T08:44:27.165132Z",
     "Accuracy": 0.5181644359464627,
     "F1": 0.47933884297520657,
     "Auc": 0.5478644874583961
   },
   "ModelBMetrik": {
     "ModelName": "B",
-    "TrainedAt": "2026-12-19T08:15:36.8129Z",
+    "TrainedAt": "2026-12-19T08:44:27.928956Z",
     "Accuracy": 0.5420650095602294,
     "F1": 0.48104008667388953,
     "Auc": 0.5516799613246314
@@ -190,5 +190,21 @@
   "TestHaberliSatirSayisi": 922,
   "EgitimHaberKapsamaOrani": 0.9676163148186103,
   "TestHaberKapsamaOrani": 0.8814531548757171,
-  "EgitimDonemNotu": "2025-02-05 .. 2026-12-17"
+  "EgitimDonemNotu": "2025-02-05 .. 2026-12-17",
+  "SecilenAlgoritmaA": "FastTree(6L,50T)",
+  "SecilenAlgoritmaB": "FastTree(6L,50T)",
+  "YuksekGuven": {
+    "Esik": 0.6,
+    "ModelAOrnekSayisi": 391,
+    "ModelAAccuracy": 0.5805626598465473,
+    "ModelBOrnekSayisi": 412,
+    "ModelBAccuracy": 0.5728155339805825
+  },
+  "BesGunUfuk": {
+    "TestSayisi": 1037,
+    "CogunlukBaselineAccuracy": 0.3751205400192864,
+    "ModelAAccuracy": 0.4889103182256509,
+    "ModelBAccuracy": 0.5226615236258437,
+    "ModelBAuc": 0.5682900123774159
+  }
 }

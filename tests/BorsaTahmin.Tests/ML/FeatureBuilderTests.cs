@@ -106,4 +106,41 @@ public sealed class FeatureBuilderTests
         Assert.Equal(araTarih, tahminSatiri.Tarih);
         Assert.Equal("BIMAS", tahminSatiri.Sembol);
     }
+
+    [Fact]
+    public void BesGunSonraYukselisVeEtiketVarligi_DogruVeSizintisizHesaplanmali()
+    {
+        // 50 gün -> SSA 39..49 arası; eğitimde 49 elenir -> 39..48 arası 10 satır.
+        // indeks + 5 < 50 koşulu: 39..44 için true (6 satır), 45..48 için false (4 satır).
+        var fiyatlar = SeriUret("THYAO", 50, i => i switch
+        {
+            44 => 200m, // 39 (139) -> 44 (200) yükseliş
+            45 => 100m, // 40 (140) -> 45 (100) düşüş
+            _ => 100m + i
+        });
+
+        var satirlar = _builder.EgitimSatirlariOlustur("THYAO", fiyatlar);
+
+        Assert.Equal(10, satirlar.Count);
+
+        // 39..44 (6 satır): etiket var
+        for (int i = 0; i < 6; i++)
+            Assert.True(satirlar[i].BesGunEtiketiVar);
+
+        Assert.True(satirlar[0].BesGunSonraYukselis);  // 39 -> 44
+        Assert.False(satirlar[1].BesGunSonraYukselis); // 40 -> 45
+
+        // 45..48 (son 4 satır): 5 işlem günü sonrası yok
+        for (int i = 6; i < 10; i++)
+        {
+            Assert.False(satirlar[i].BesGunEtiketiVar);
+            Assert.False(satirlar[i].BesGunSonraYukselis);
+        }
+
+        // Gelecekteki tahmin çağrısında 5 günlük etiket üretilmemeli
+        var tahmin = _builder.TarihIcinTahminSatiriOlustur("THYAO", fiyatlar, fiyatlar[42].Date);
+        Assert.NotNull(tahmin);
+        Assert.False(tahmin.BesGunEtiketiVar);
+        Assert.False(tahmin.BesGunSonraYukselis);
+    }
 }

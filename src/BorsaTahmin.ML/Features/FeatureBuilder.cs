@@ -21,6 +21,10 @@ public sealed class HibritOzellikSatiri
     /// <summary>O işlem gününe hizalanmış haber sayısı (N_d) — ZS-03.</summary>
     public float HaberSayisi { get; init; }
     public bool ErtesiGunYukselis { get; init; }
+    /// <summary>5 işlem günü sonraki kapanışın mevcut kapanıştan yüksek olup olmadığı (opsiyonel haftalık analiz).</summary>
+    public bool BesGunSonraYukselis { get; init; }
+    /// <summary>5 işlem günü sonrası fiyat verisi mevcut mu?</summary>
+    public bool BesGunEtiketiVar { get; init; }
 }
 
 /// <summary>Hibrit özellik satırı oluşturucu sözleşmesi (ZS-03).</summary>
@@ -117,10 +121,12 @@ public sealed class FeatureBuilder : IFeatureBuilder
                 continue;
 
             bool ertesiGunYukselis = barlar[indeks + 1].AdjClose > barlar[indeks].AdjClose;
+            bool besGunEtiketiVar = indeks + 5 < barlar.Count;
+            bool besGunSonraYukselis = besGunEtiketiVar && barlar[indeks + 5].AdjClose > barlar[indeks].AdjClose;
             var (duyguSkoru, haberSayisi) = gunlukDuyguVeSayiGetir(sembol, ssa.Tarih);
             xu100Getiriler.TryGetValue(ssa.Tarih, out float xu100Getiri);
 
-            sonuclar.Add(SatirKur(sembol, teknik, ssa.SsaTrend, xu100Getiri, duyguSkoru, haberSayisi, ertesiGunYukselis));
+            sonuclar.Add(SatirKur(sembol, teknik, ssa.SsaTrend, xu100Getiri, duyguSkoru, haberSayisi, ertesiGunYukselis, besGunSonraYukselis, besGunEtiketiVar));
         }
 
         return sonuclar;
@@ -192,7 +198,7 @@ public sealed class FeatureBuilder : IFeatureBuilder
         xu100Getiriler.TryGetValue(sonSsa.Tarih, out float xu100Getiri);
 
         var (duyguSkoru, haberSayisi) = gunlukDuyguVeSayiGetir(sembol, sonSsa.Tarih);
-        return SatirKur(sembol, sonTeknik, sonSsa.SsaTrend, xu100Getiri, duyguSkoru, haberSayisi, ertesiGunYukselis: false);
+        return SatirKur(sembol, sonTeknik, sonSsa.SsaTrend, xu100Getiri, duyguSkoru, haberSayisi, ertesiGunYukselis: false, besGunSonraYukselis: false, besGunEtiketiVar: false);
     }
 
     private static Dictionary<DateOnly, float> Xu100GetiriSozluguOlustur(IReadOnlyList<PriceBar>? xu100Fiyatlar)
@@ -219,7 +225,9 @@ public sealed class FeatureBuilder : IFeatureBuilder
         float xu100Getiri,
         float duyguSkoru,
         float haberSayisi,
-        bool ertesiGunYukselis) => new()
+        bool ertesiGunYukselis,
+        bool besGunSonraYukselis,
+        bool besGunEtiketiVar) => new()
         {
             Sembol = sembol,
             Tarih = teknik.Tarih,
@@ -236,6 +244,8 @@ public sealed class FeatureBuilder : IFeatureBuilder
             Xu100Getiri = xu100Getiri,
             GunlukDuyguSkoru = duyguSkoru,
             HaberSayisi = haberSayisi,
-            ErtesiGunYukselis = ertesiGunYukselis
+            ErtesiGunYukselis = ertesiGunYukselis,
+            BesGunSonraYukselis = besGunSonraYukselis,
+            BesGunEtiketiVar = besGunEtiketiVar
         };
 }
