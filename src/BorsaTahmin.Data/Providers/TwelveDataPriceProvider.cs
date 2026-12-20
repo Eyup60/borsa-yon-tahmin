@@ -65,11 +65,12 @@ public sealed class TwelveDataPriceProvider(HttpClient httpClient, ILogger<Twelv
             return ([], "API anahtarı boş.");
         }
 
-        var url = $"https://api.twelvedata.com/quote?symbol={SymbolQuery}&apikey={Uri.EscapeDataString(trimmedKey)}";
+        var url = $"https://api.twelvedata.com/quote?symbol={SymbolQuery}";
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             request.Headers.UserAgent.ParseAdd("BorsaTahmin/1.0");
+            request.Headers.TryAddWithoutValidation("Authorization", $"apikey {trimmedKey}");
 
             using var response = await httpClient.SendAsync(request, ct);
             var json = await response.Content.ReadAsStringAsync(ct);
@@ -102,11 +103,12 @@ public sealed class TwelveDataPriceProvider(HttpClient httpClient, ILogger<Twelv
             return (false, "Twelve Data hatası: API anahtarı boş.");
         }
 
-        var url = $"https://api.twelvedata.com/price?symbol=AAPL&apikey={Uri.EscapeDataString(trimmedKey)}";
+        var url = "https://api.twelvedata.com/price?symbol=AAPL";
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             request.Headers.UserAgent.ParseAdd("BorsaTahmin/1.0");
+            request.Headers.TryAddWithoutValidation("Authorization", $"apikey {trimmedKey}");
 
             using var response = await httpClient.SendAsync(request, ct);
             var json = await response.Content.ReadAsStringAsync(ct);

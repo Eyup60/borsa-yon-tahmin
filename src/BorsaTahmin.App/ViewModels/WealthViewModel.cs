@@ -816,7 +816,7 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
             IsError = false;
             FeedbackMessage = report.Warnings.Count == 0
                 ? $"Canlı kurlar ve fiyatlar güncellendi ({report.UpdatedFxCount} kur, {report.UpdatedQuoteCount} fiyat · {sourcesText})."
-                : $"Güncellendi ({report.UpdatedFxCount} kur, {report.UpdatedQuoteCount} fiyat) — {report.Warnings[0]}";
+                : $"Güncellendi ({report.UpdatedFxCount} kur, {report.UpdatedQuoteCount} fiyat · {sourcesText}) — {report.Warnings[0]}";
         }
         catch (Exception ex)
         {

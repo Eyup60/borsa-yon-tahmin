@@ -50,16 +50,28 @@ public sealed class TwelveDataPriceProviderTests
     public async Task FetchUsQuotesAsync_HataliAnahtardaHataFirlatmazVeAnahtariSizdirmaz()
     {
         const string secretKey = "gizli-anahtar-12345";
-        var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.Unauthorized)
+        Uri? seenUri = null;
+        string? seenAuth = null;
+        var handler = new FakeHandler(req =>
         {
-            Content = new StringContent(
-                $$"""{"status":"error","message":"apikey {{secretKey}} is invalid"}""",
-                Encoding.UTF8,
-                "application/json")
+            seenUri = req.RequestUri;
+            seenAuth = req.Headers.Authorization?.ToString();
+            return new HttpResponseMessage(HttpStatusCode.Unauthorized)
+            {
+                Content = new StringContent(
+                    $$"""{"status":"error","message":"apikey {{secretKey}} is invalid"}""",
+                    Encoding.UTF8,
+                    "application/json")
+            };
         });
 
         var provider = new TwelveDataPriceProvider(new HttpClient(handler), NullLogger<TwelveDataPriceProvider>.Instance);
         var (quotes, error) = await provider.FetchUsQuotesAsync(secretKey, usdTryRate: 50m, Ct);
+
+        Assert.NotNull(seenUri);
+        Assert.DoesNotContain("apikey=", seenUri!.Query, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(secretKey, seenUri.AbsoluteUri, StringComparison.Ordinal);
+        Assert.Equal($"apikey {secretKey}", seenAuth);
 
         Assert.Empty(quotes);
         Assert.NotNull(error);
@@ -70,14 +82,24 @@ public sealed class TwelveDataPriceProviderTests
     [Fact]
     public async Task TestConnectionAsync_BasariVeHataDurumlariniDoner()
     {
-        var okHandler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        Uri? okUri = null;
+        string? okAuth = null;
+        var okHandler = new FakeHandler(req =>
         {
-            Content = new StringContent("""{"price":"230.15"}""", Encoding.UTF8, "application/json")
+            okUri = req.RequestUri;
+            okAuth = req.Headers.Authorization?.ToString();
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"price":"230.15"}""", Encoding.UTF8, "application/json")
+            };
         });
         var okProvider = new TwelveDataPriceProvider(new HttpClient(okHandler), NullLogger<TwelveDataPriceProvider>.Instance);
         var (ok, okMessage) = await okProvider.TestConnectionAsync("ornek-key", Ct);
 
         Assert.True(ok);
+        Assert.NotNull(okUri);
+        Assert.DoesNotContain("apikey=", okUri!.Query, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("apikey ornek-key", okAuth);
         Assert.Contains("$230,15", okMessage);
         Assert.Contains("başarılı", okMessage, StringComparison.OrdinalIgnoreCase);
 

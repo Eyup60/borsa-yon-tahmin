@@ -34,5 +34,6 @@ users.json
 portfolios.json
 user-settings.json
 auth-master.key
+*.key
 wealth-key.bin
 logs/

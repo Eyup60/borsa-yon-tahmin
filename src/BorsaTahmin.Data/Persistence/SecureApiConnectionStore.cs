@@ -229,24 +229,7 @@ public sealed class SecureApiConnectionStore(
     {
         lock (_keyLock)
         {
-            if (File.Exists(KeyFilePath))
-            {
-                var bytes = File.ReadAllBytes(KeyFilePath);
-                if (bytes.Length == 32)
-                {
-                    return bytes;
-                }
-            }
-
-            var dir = Path.GetDirectoryName(KeyFilePath);
-            if (!string.IsNullOrWhiteSpace(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
-
-            var generated = RandomNumberGenerator.GetBytes(32);
-            File.WriteAllBytes(KeyFilePath, generated);
-            return generated;
+            return OsProtectedMasterKeyStore.GetOrCreateKey("wealth", KeyFilePath, legacyIsBase64Text: false);
         }
     }
 

@@ -34,11 +34,12 @@ public sealed class ExchangeRateApiProvider(HttpClient httpClient, ILogger<Excha
             return new ApiKeyTestResult(false, "ExchangeRate-API hatası: API anahtarı boş.");
         }
 
-        var url = $"https://v6.exchangerate-api.com/v6/{Uri.EscapeDataString(trimmed)}/latest/USD";
+        const string url = "https://v6.exchangerate-api.com/v6/latest/USD";
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             request.Headers.UserAgent.ParseAdd("BorsaTahmin/1.0");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", trimmed);
 
             using var response = await httpClient.SendAsync(request, ct);
             var json = await response.Content.ReadAsStringAsync(ct);
@@ -92,11 +93,12 @@ public sealed class ExchangeRateApiProvider(HttpClient httpClient, ILogger<Excha
             return new ExternalMarketFetchResult([], [], "API anahtarı boş.");
         }
 
-        var url = $"https://v6.exchangerate-api.com/v6/{Uri.EscapeDataString(trimmed)}/latest/TRY";
+        const string url = "https://v6.exchangerate-api.com/v6/latest/TRY";
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             request.Headers.UserAgent.ParseAdd("BorsaTahmin/1.0");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", trimmed);
 
             using var response = await httpClient.SendAsync(request, ct);
             var json = await response.Content.ReadAsStringAsync(ct);
