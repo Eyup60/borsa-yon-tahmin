@@ -63,7 +63,7 @@ toplam 600–800 başlık hedeflenir. Herkesin **aynı kuralla** etiketlemesi, m
 - Tek dosyayla eğitim:
 
   ```bash
-  dotnet run --project src/BorsaTahmin.Trainer -- train-sentiment --data data/labels/eyup.csv --out models
+  dotnet run --project src/BorsaTahmin.Trainer -- train-sentiment --data data/labels/haber-etiketleri.csv --out models
   ```
 
 - Klasördeki gerçek etiket dosyalarıyla doğrudan eğitim (adında `sentetik` geçen ve etiketsiz şablon dosyalar otomatik atlanır):
@@ -78,9 +78,7 @@ toplam 600–800 başlık hedeflenir. Herkesin **aynı kuralla** etiketlemesi, m
 
 | Dosya | Başlık | Pozitif | Negatif | Nötr | Not |
 |---|---|---|---|---|---|
-| `eyup.csv` | 200 | 46 | 34 | 120 | 10–12 Aralık 2026 finans RSS başlıkları. Ön etiketler rehber kurallarına göre elle gözden geçirildi. |
-| `eyup-2.csv` | 600 | 179 | 54 | 367 | 420 şirket odaklı finans haberi + 180 KAP bildirimi; Eyüp tarafından elle etiketlendi. |
-| `eyup-3.csv` | 150 | 8 | 39 | 103 | 150 hisse odaklı olumsuz aday başlık (105 KAP); Eyüp tarafından elle etiketlendi. |
+| `haber-etiketleri.csv` | 950 | 233 | 127 | 590 | Gerçek finans RSS, şirket odaklı haber ve KAP bildirimlerinden elle etiketlenmiş 950 başlık. |
 | `kadir.csv` | — | — | — | — | Kadir'in kendi gerçek el etiketleri için ayrılmıştır (eklendiğinde bu tabloya işlenecektir). |
 
 ## Dikkat: sınıf dengesizliği
