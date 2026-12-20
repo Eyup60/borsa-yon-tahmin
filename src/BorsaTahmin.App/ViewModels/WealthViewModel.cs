@@ -4,6 +4,7 @@ using System.Globalization;
 using BorsaTahmin.App.Messages;
 using BorsaTahmin.App.Services;
 using BorsaTahmin.Core.Wealth;
+using BorsaTahmin.Data.Providers;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -24,6 +25,7 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
     private readonly IWealthRepository _wealthRepo;
     private readonly IMultiAssetQuoteService _quoteService;
     private readonly ISecureApiConnectionStore _apiStore;
+    private readonly TwelveDataPriceProvider? _twelveDataProvider;
     private readonly ILogger<WealthViewModel> _logger;
 
     private bool _loaded;
@@ -44,13 +46,15 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
         IWealthRepository wealthRepo,
         IMultiAssetQuoteService quoteService,
         ISecureApiConnectionStore apiStore,
-        ILogger<WealthViewModel> logger) : base(messenger)
+        ILogger<WealthViewModel> logger,
+        TwelveDataPriceProvider? twelveDataProvider = null) : base(messenger)
     {
         _auth = auth;
         _portfolioService = portfolioService;
         _wealthRepo = wealthRepo;
         _quoteService = quoteService;
         _apiStore = apiStore;
+        _twelveDataProvider = twelveDataProvider;
         _logger = logger;
 
         AssetClassOptions = Enum.GetValues<AssetClass>()
@@ -372,7 +376,7 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
     {
         "TCMB_EVDS_API_KEY" => "TCMB EVDS resmi serileri (enflasyon/TÜFE, politika faizi ve tarihsel kur arşivi) için kullanılır. Günlük kurlar TCMB XML üzerinden anahtarsız zaten çekilir.",
         "MATRIKS_API_KEY" => "Lisanslı canlı/gecikmesiz BIST hisse, VİOP ve KAP kurumsal veri akışı için kullanılır. Prototip aşamasında Yahoo Finance üzerinden ücretsiz çekim yapılır.",
-        "TWELVE_DATA_API_KEY" => "ABD hisseleri, ETF'ler ve global endeksler için yedek REST API anahtarıdır. Anahtar yoksa Yahoo Finance kullanılır.",
+        "TWELVE_DATA_API_KEY" => "ABD hisseleri ve SPY ETF için canlı REST API anahtarıdır (kayıtlıysa Twelve Data öncelikli kullanılır, yoksa Yahoo Finance devreye girer).",
         "COINGECKO_API_KEY" => "Kripto paraların piyasa değeri, sıralama ve uzun tarihsel verileri için kullanılır. Anlık fiyatlar BtcTurk/Binance üzerinden anahtarsız gelir.",
         "EXCHANGERATE_API_KEY" => "Global çapraz döviz kurları (EUR/USD, GBP/TRY vb.) için yedek doğrulama servisi sağlar.",
         "OPEN_BANKING_CLIENT_ID" => "TCMB lisanslı Açık Bankacılık (HBHS) entegratörleriyle banka vadesiz hesap bakiyelerini otomatik çekmek için kullanılır.",
@@ -429,6 +433,7 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
     [NotifyCanExecuteChangedFor(nameof(CreatePortfolioCommand))]
     [NotifyCanExecuteChangedFor(nameof(AddLiabilityCommand))]
     [NotifyCanExecuteChangedFor(nameof(SaveSystemApiKeyCommand))]
+    [NotifyCanExecuteChangedFor(nameof(TestSystemApiKeyCommand))]
     [NotifyCanExecuteChangedFor(nameof(SaveUserExchangeCommand))]
     private bool _isBusy;
 
@@ -1177,9 +1182,10 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
         IsBusy = true;
         try
         {
+            var providerName = SelectedSystemProviderName;
             await _apiStore.SaveConnectionAsync(
                 CurrentUserEmail,
-                SelectedSystemProviderName,
+                providerName,
                 ApiConnectionScope.SystemProvider,
                 SystemApiKeyInput,
                 SystemApiSecretInput,
@@ -1188,13 +1194,96 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
 
             SystemApiKeyInput = "";
             SystemApiSecretInput = "";
-            await RefreshAsync(ct);
-            IsError = false;
-            FeedbackMessage = $"{SelectedSystemProviderName} anahtarı AES-256-GCM ile şifrelenip kaydedildi.";
+
+            if (string.Equals(providerName, TwelveDataPriceProvider.ApiKeyEnvName, StringComparison.OrdinalIgnoreCase))
+            {
+                var syncReport = await _quoteService.SyncQuotesAndFxAsync(ct);
+                await RefreshAsync(ct);
+                IsError = false;
+                if (syncReport.ActiveSources.Contains(TwelveDataPriceProvider.SourceName, StringComparer.OrdinalIgnoreCase))
+                {
+                    FeedbackMessage = $"{providerName} şifrelenip kaydedildi ve ABD hisse fiyatları {TwelveDataPriceProvider.SourceName} üzerinden güncellendi.";
+                }
+                else
+                {
+                    var warn = syncReport.Warnings.FirstOrDefault(w => w.Contains(TwelveDataPriceProvider.SourceName, StringComparison.OrdinalIgnoreCase));
+                    FeedbackMessage = warn is not null
+                        ? $"{providerName} kaydedildi ancak canlı çekim uyarı verdi: {warn}"
+                        : $"{providerName} anahtarı AES-256-GCM ile şifrelenip kaydedildi.";
+                }
+            }
+            else
+            {
+                await RefreshAsync(ct);
+                IsError = false;
+                FeedbackMessage = $"{providerName} anahtarı AES-256-GCM ile şifrelenip kaydedildi.";
+            }
         }
         catch (Exception ex)
         {
             SetError(ex.Message);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRun))]
+    private async Task TestSystemApiKeyAsync(CancellationToken ct = default)
+    {
+        ClearFeedback();
+        if (!string.Equals(SelectedSystemProviderName, TwelveDataPriceProvider.ApiKeyEnvName, StringComparison.OrdinalIgnoreCase))
+        {
+            IsError = false;
+            FeedbackMessage = $"{SelectedSystemProviderName} için canlı bağlantı testi henüz desteklenmiyor; anahtar şifreli kasada saklanır.";
+            return;
+        }
+
+        if (_twelveDataProvider is null)
+        {
+            SetError("Twelve Data sağlayıcısı yapılandırılmadı.");
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var usingInputKey = !string.IsNullOrWhiteSpace(SystemApiKeyInput);
+            var key = usingInputKey
+                ? SystemApiKeyInput.Trim()
+                : await _apiStore.ResolveSystemApiKeyAsync(TwelveDataPriceProvider.ApiKeyEnvName, CurrentUserEmail, ct);
+
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                SetError("Önce TWELVE_DATA_API_KEY girin veya kaydedin.");
+                return;
+            }
+
+            var (ok, message) = await _twelveDataProvider.TestConnectionAsync(key, ct);
+            if (!ok)
+            {
+                SetError(message);
+                return;
+            }
+
+            if (usingInputKey)
+            {
+                IsError = false;
+                FeedbackMessage = $"{message} Kullanmak için 'Şifreli Kaydet' düğmesine basın.";
+            }
+            else
+            {
+                await _quoteService.SyncQuotesAndFxAsync(ct);
+                await RefreshAsync(ct);
+                IsError = false;
+                FeedbackMessage = $"{message} ABD hisse fiyatları Twelve Data kaynağından güncellendi.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Twelve Data bağlantı testi sırasında hata oluştu");
+            SetError("Twelve Data bağlantı testi sırasında hata oluştu.");
         }
         finally
         {
