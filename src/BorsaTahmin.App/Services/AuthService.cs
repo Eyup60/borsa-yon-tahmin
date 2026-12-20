@@ -909,27 +909,8 @@ public sealed class LocalAuthService(IOptions<AppOptions> options, ILogger<Local
         return Encoding.UTF8.GetString(plain);
     }
 
-    private byte[] GetOrCreateMasterKeyLocked()
-    {
-        if (File.Exists(MasterKeyPath))
-        {
-            var existing = Convert.FromBase64String(File.ReadAllText(MasterKeyPath).Trim());
-            if (existing.Length == 32)
-            {
-                return existing;
-            }
-        }
-
-        var dir = Path.GetDirectoryName(MasterKeyPath);
-        if (!string.IsNullOrWhiteSpace(dir))
-        {
-            Directory.CreateDirectory(dir);
-        }
-
-        var key = RandomNumberGenerator.GetBytes(32);
-        File.WriteAllText(MasterKeyPath, Convert.ToBase64String(key));
-        return key;
-    }
+    private byte[] GetOrCreateMasterKeyLocked() =>
+        BorsaTahmin.Data.Persistence.OsProtectedMasterKeyStore.GetOrCreateKey("auth", MasterKeyPath, legacyIsBase64Text: true);
 
     private List<StoredUserAccount> LoadAccountsLocked()
     {

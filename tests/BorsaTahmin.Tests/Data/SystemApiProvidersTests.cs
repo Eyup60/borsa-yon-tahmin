@@ -94,12 +94,23 @@ public sealed class SystemApiProvidersTests
         Assert.Equal("ExchangeRate-API", rates.Single(r => r.BaseCurrency == "USD").Source);
 
         const string secret = "er-gizli-99999";
-        var errHandler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.Forbidden)
+        Uri? seenUri = null;
+        string? seenAuth = null;
+        var errHandler = new FakeHandler(req =>
         {
-            Content = new StringContent($$"""{"result":"error","error-type":"invalid-key {{secret}}"}""", Encoding.UTF8, "application/json")
+            seenUri = req.RequestUri;
+            seenAuth = req.Headers.Authorization?.ToString();
+            return new HttpResponseMessage(HttpStatusCode.Forbidden)
+            {
+                Content = new StringContent($$"""{"result":"error","error-type":"invalid-key {{secret}}"}""", Encoding.UTF8, "application/json")
+            };
         });
         var provider = new ExchangeRateApiProvider(new HttpClient(errHandler), NullLogger<ExchangeRateApiProvider>.Instance);
         var testResult = await provider.TestConnectionAsync(secret, ct: Ct);
+
+        Assert.NotNull(seenUri);
+        Assert.DoesNotContain(secret, seenUri!.AbsoluteUri, StringComparison.Ordinal);
+        Assert.Equal($"Bearer {secret}", seenAuth);
 
         Assert.False(testResult.Ok);
         Assert.DoesNotContain(secret, testResult.Message, StringComparison.Ordinal);
@@ -219,6 +230,56 @@ public sealed class SystemApiProvidersTests
         Assert.Equal("CoinGecko", savedQuotes.Single(q => q.Symbol == "BTC").Source);
         Assert.Equal("Twelve Data", savedQuotes.Single(q => q.Symbol == "AAPL").Source);
         Assert.Equal(235.00m * 51.50m, savedQuotes.Single(q => q.Symbol == "AAPL").PriceTry);
+    }
+
+    [Fact]
+    public void OsProtectedMasterKeyStore_EskiAnahtariKorurVePlatformKorumasiUygular()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"borsa-key-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var rawPath = Path.Combine(dir, "wealth-key.bin");
+            var legacyRaw = Enumerable.Range(1, 32).Select(i => (byte)i).ToArray();
+            File.WriteAllBytes(rawPath, legacyRaw);
+
+            OsProtectedMasterKeyStore.ClearCacheForTests();
+            var loadedRaw = OsProtectedMasterKeyStore.GetOrCreateKey("wealth-test", rawPath, legacyIsBase64Text: false);
+            Assert.Equal(legacyRaw, loadedRaw);
+
+            // Cache temizlendiğinde aynı anahtar tekrar okunabilmeli
+            OsProtectedMasterKeyStore.ClearCacheForTests();
+            var reloadedRaw = OsProtectedMasterKeyStore.GetOrCreateKey("wealth-test", rawPath, legacyIsBase64Text: false);
+            Assert.Equal(legacyRaw, reloadedRaw);
+
+            if (OperatingSystem.IsWindows())
+            {
+                var content = File.ReadAllText(rawPath, Encoding.UTF8);
+                Assert.StartsWith("dpapi-v1:", content, StringComparison.Ordinal);
+            }
+            else
+            {
+                var mode = File.GetUnixFileMode(rawPath);
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, mode);
+            }
+
+            // Base64 eski auth anahtarı geçişi
+            var b64Path = Path.Combine(dir, "auth-master.key");
+            var legacyAuth = Enumerable.Range(10, 32).Select(i => (byte)i).ToArray();
+            File.WriteAllText(b64Path, Convert.ToBase64String(legacyAuth), Encoding.UTF8);
+
+            OsProtectedMasterKeyStore.ClearCacheForTests();
+            var loadedAuth = OsProtectedMasterKeyStore.GetOrCreateKey("auth-test", b64Path, legacyIsBase64Text: true);
+            Assert.Equal(legacyAuth, loadedAuth);
+        }
+        finally
+        {
+            OsProtectedMasterKeyStore.ClearCacheForTests();
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
     }
 
     private sealed class FakeHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
