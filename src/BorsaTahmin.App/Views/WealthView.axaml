@@ -575,8 +575,12 @@
                                 <TextBlock Text="{Binding SelectedSystemProviderDescription}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
                                 <TextBox Classes="auth-input" Text="{Binding SystemApiKeyInput}" PlaceholderText="API Key" PasswordChar="•" />
                                 <TextBox Classes="auth-input" Text="{Binding SystemApiSecretInput}" PlaceholderText="API Secret (varsa)" PasswordChar="•" />
-                                <Button Classes="secondary" Content="Şifreli Kaydet" Command="{Binding SaveSystemApiKeyCommand}"
-                                        HorizontalAlignment="Right" Padding="14,6" />
+                                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                    <Button Classes="secondary" Content="Bağlantıyı Test Et" Command="{Binding TestSystemApiKeyCommand}"
+                                            Padding="14,6" />
+                                    <Button Classes="accent" Content="Şifreli Kaydet" Command="{Binding SaveSystemApiKeyCommand}"
+                                            Padding="14,6" />
+                                </StackPanel>
                             </StackPanel>
                         </Border>
 

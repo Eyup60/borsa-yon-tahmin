@@ -8,8 +8,8 @@ using Microsoft.Extensions.Options;
 namespace BorsaTahmin.Data.Services;
 
 /// <summary>
-/// TCMB XML döviz kurları, BtcTurk/Binance kripto paraları, Yahoo ABD/Emtia fiyatları ve yerel BIST kapanışlarını
-/// paralel olarak toplayıp SQLite önbelleğine (FxRates & AssetQuotes) yazar.
+/// TCMB XML döviz kurları, BtcTurk/Binance kripto paraları, isteğe bağlı Twelve Data ABD hisseleri,
+/// Yahoo ABD/Emtia fiyatları ve yerel BIST kapanışlarını paralel toplayıp SQLite önbelleğine yazar.
 /// </summary>
 public sealed class MultiAssetMarketDataService(
     IWealthRepository wealthRepository,
@@ -17,6 +17,8 @@ public sealed class MultiAssetMarketDataService(
     TcmbFxProvider tcmbFxProvider,
     CryptoPriceProvider cryptoPriceProvider,
     GlobalAssetPriceProvider globalProvider,
+    TwelveDataPriceProvider twelveDataProvider,
+    ISecureApiConnectionStore apiConnectionStore,
     IOptions<AppOptions> options,
     ILogger<MultiAssetMarketDataService> logger) : IMultiAssetQuoteService
 {
@@ -55,12 +57,16 @@ public sealed class MultiAssetMarketDataService(
             usdTry = storedFx.FirstOrDefault(r => string.Equals(r.BaseCurrency, "USD", StringComparison.OrdinalIgnoreCase))?.Rate ?? 0m;
         }
 
-        // 2. Kripto, Global ABD/Emtia ve yerel BIST fiyatlarını paralel topla
+        // 2. Kripto, Global ABD/Emtia, isteğe bağlı Twelve Data ve yerel BIST fiyatlarını paralel topla
+        var twelveDataKey = await apiConnectionStore.ResolveSystemApiKeyAsync(TwelveDataPriceProvider.ApiKeyEnvName, ct: ct);
         var cryptoTask = cryptoPriceProvider.FetchQuotesAsync(usdTry, ct);
         var globalTask = globalProvider.FetchGlobalQuotesAsync(usdTry, ct);
         var bistTask = ReadLocalBistQuotesAsync(ct);
+        var twelveDataTask = !string.IsNullOrWhiteSpace(twelveDataKey)
+            ? twelveDataProvider.FetchUsQuotesAsync(twelveDataKey, usdTry, ct)
+            : Task.FromResult<(IReadOnlyList<AssetQuote> Quotes, string? ErrorMessage)>(([], null));
 
-        await Task.WhenAll(cryptoTask, globalTask, bistTask);
+        await Task.WhenAll(cryptoTask, globalTask, bistTask, twelveDataTask);
 
         var allQuotes = new List<AssetQuote>();
 
@@ -91,10 +97,35 @@ public sealed class MultiAssetMarketDataService(
         }
 
         var globalQuotes = await globalTask;
-        allQuotes.AddRange(globalQuotes);
+        var mergedGlobal = new Dictionary<string, AssetQuote>(StringComparer.OrdinalIgnoreCase);
+        foreach (var gq in globalQuotes)
+        {
+            mergedGlobal[gq.Symbol] = gq;
+        }
+
         if (globalQuotes.Count > 0)
         {
             activeSources.Add("Yahoo ABD/Emtia");
+        }
+
+        var (twelveDataQuotes, twelveDataError) = await twelveDataTask;
+        if (twelveDataQuotes.Count > 0)
+        {
+            foreach (var tdq in twelveDataQuotes)
+            {
+                mergedGlobal[tdq.Symbol] = tdq;
+            }
+
+            activeSources.Add(TwelveDataPriceProvider.SourceName);
+        }
+        else if (!string.IsNullOrWhiteSpace(twelveDataKey) && !string.IsNullOrWhiteSpace(twelveDataError))
+        {
+            warnings.Add($"Twelve Data kullanılamadı ({twelveDataError}); Yahoo Finance yedeği kullanıldı.");
+        }
+
+        if (mergedGlobal.Count > 0)
+        {
+            allQuotes.AddRange(mergedGlobal.Values);
         }
         else
         {
