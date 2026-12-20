@@ -144,7 +144,6 @@ borsa-yon-tahmin/
 
 ## Bilinen Sınırlamalar
 
-- **Sentetik örnek başlıklar:** `data/labels/sentetik-ornekler.csv` (eski `kadir.csv`) dosyasındaki 200 başlık yapay üretilmiş örneklerden oluşur; **gerçek haber ve el etiketi değildir**. Varsayılan duygu eğitiminden ayrılmıştır; ekip üyelerinin gerçek etiketleri eklendikçe duygu ve yön modelleri yeniden eğitilmelidir.
 - **KAP ve GDELT veri kaynakları:** KAP bildirim servisi (`kap.org.tr`) zaman zaman erişim/başlık kısıtları nedeniyle yanıt vermeyebilmektedir (bu durumda diğer kaynaklar durdurulmaz ve `Veri Kaynakları` sayfasında uyarı gösterilir). GDELT ise sık isteklerde HTTP 429 hız sınırı uygular; istemci istekler arası bekleme ve `Retry-After` geri çekilmesiyle sınırlandırılmıştır.
 - **Şifreleme anahtarı koruması:** 2FA gizli anahtarları ve borsa/sistem API anahtarları AES-256-GCM ile şifrelenir. Ana şifreleme anahtarları **macOS'ta Keychain**, **Windows'ta CurrentUser DPAPI** ve **Linux'ta yalnızca sahibi okuyabilen `0600` izinli dosya** ile korunur; önceki düz `wealth-key.bin` ve `auth-master.key` dosyaları ilk erişimde otomatik olarak taşınır.
 - **Kapsam dışı varlık ekranları:** Çoklu varlık (`Varlıklarım`: kripto, döviz, yurt dışı hisse, TEFAS, API kasası) modülü temel gereksinim belgesi kapsamı dışında geliştirilmiştir; demo sırasında yalnızca BIST kapsamını göstermek için `"Features": { "Wealth": false }` ayarıyla kapatılabilir.

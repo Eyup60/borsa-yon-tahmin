@@ -44,8 +44,7 @@ toplam 600–800 başlık hedeflenir. Herkesin **aynı kuralla** etiketlemesi, m
 
 ## Çapraz kontrol (NLP-08)
 
-- [`data/labels/ortak-50.csv`](ortak-50.csv) dosyasında veritabanındaki gerçek haberlerden seçilmiş 50 etiketsiz başlık yer alır (etiketsiz olduğu için `train-sentiment` eğitimine katılmaz).
-- İki ekip üyesi bu dosyayı kopyalayıp kendi etiketlerini birbirine bakmadan doldurur (ör. `ortak-50-eyup.csv` ve `ortak-50-kadir.csv`).
+- İki ekip üyesi veritabanındaki gerçek haberlerden ortak bir 50 başlıklık liste seçip kendi etiketlerini birbirine bakmadan doldurur (ör. `ortak-50-eyup.csv` ve `ortak-50-kadir.csv`).
 - Uyum oranı ve Cohen's kappa değeri aşağıdaki komutla ölçülür:
 
   ```bash
@@ -82,7 +81,6 @@ toplam 600–800 başlık hedeflenir. Herkesin **aynı kuralla** etiketlemesi, m
 | `eyup.csv` | 200 | 46 | 34 | 120 | 10–12 Aralık 2026 finans RSS başlıkları. Ön etiketler rehber kurallarına göre elle gözden geçirildi. |
 | `eyup-2.csv` | 600 | 179 | 54 | 367 | 420 şirket odaklı finans haberi + 180 KAP bildirimi; Eyüp tarafından elle etiketlendi. |
 | `eyup-3.csv` | 150 | 8 | 39 | 103 | 150 hisse odaklı olumsuz aday başlık (105 KAP); Eyüp tarafından elle etiketlendi. |
-| `sentetik-ornekler.csv` | 200 | 75 | 70 | 55 | **Yapay üretilmiş örnek başlıklar, gerçek haber ve el etiketi değildir.** Varsayılan eğitimden hariç tutulur. |
 | `kadir.csv` | — | — | — | — | Kadir'in kendi gerçek el etiketleri için ayrılmıştır (eklendiğinde bu tabloya işlenecektir). |
 
 ## Dikkat: sınıf dengesizliği
