@@ -30,7 +30,7 @@
 - **Portföy & Kartla Alım–Satım:** Başlangıç nakdi `0 TL` olarak açılan simülasyon portföyünde kullanıcı ödeme kartı kaydedebilir, kayıtlı veya yeni kartla tüm varlık sınıflarında alım–satım yapabilir ve açık/gerçekleşen kâr/zararı takip edebilir (kart numaralarının yalnızca maskelenmiş son 4 hanesi yerel saklanır, CVV kaydedilmez).
 - **14 Varlık Sınıfı:** Nakit & Vadesiz Hesaplar, Vadeli Mevduat & KKM, Döviz (`USD`, `EUR`, `GBP`, `CHF`), BIST Hisseleri, ABD & Yabancı Hisseler (`AAPL`, `MSFT`, `NVDA`, `AMZN`, `GOOGL`, `TSLA`), TEFAS Yatırım Fonları, ETF / BYF (`SPY`, `QQQ`, `VOO`), Tahvil/Bono/Sukuk, VİOP & Türev, Altın (`XAU_GR`, `XAU_CEYREK`, `XAU_TAM`, `ALTIN.S1`), Değerli Maden & Emtia, BES & OKS, Kripto Paralar (`BTC`, `ETH`, `USDT`, `USDC`, `SOL`, `AVAX`, `XRP`) ve Paya Dayalı Kitle Fonlaması (ayrıca özel varlık ekleme desteği).
 - **Tarihî Kur Kilidi & Canlı Piyasa Senkronizasyonu:** Her işlem anındaki kur işlem satırına mühürlenir; net değer `TRY`, `USD` veya `EUR` cinsinden görüntülenir. TCMB günlük XML kurları, BtcTurk/Binance kripto fiyatları ve Yahoo Finance ABD hisse/emtia/altın verileri canlı çekilir.
-- **Hesaplayıcılar, Borçlar ve API Kasası:** Net faiz/stopaj (Vadeli Mevduat & KKM) ve `%30` devlet katkısı (BES) hesaplayıcısı; çoklu döviz cinsinden borç ve kredi taksit takibi; sistem API anahtarları ve salt okunur (Read-Only) kullanıcı borsa anahtarları için AES-256-GCM şifreli yerel kasa.
+- **Hesaplayıcılar, Borçlar ve Güvenli API Kasası:** Net faiz/stopaj (Vadeli Mevduat & KKM) ve `%30` devlet katkısı (BES) hesaplayıcısı; çoklu döviz cinsinden borç ve kredi taksit takibi; esnek `Strategy + Registry` mimarisiyle sistem API sağlayıcıları (TCMB EVDS, ExchangeRate-API, Twelve Data, CoinGecko) ve salt okunur kullanıcı kripto borsa bağlantıları (`Binance` aktif Read-Only yetki denetimi, `BtcTurk` yerel `HMAC-SHA256`). Tüm anahtarlar HTTP başlıklarında gönderilir, hata çıktılarında `***` ile maskelenir ve yerel AES-256-GCM + işletim sistemi kasasında (**macOS Keychain**, **Windows CurrentUser DPAPI**, **Linux `0600`**) korunur.
 
 ### 5. Tam Kapsamlı Türkçe Asistan
 - Doğal Türkçe komutlarla sayfa ve kategori geçişi, grafik aralığı/duygu ekseni kontrolü, canlı veri ve kur güncelleme, portföy kartıyla alım–satım, mevduat/BES/kredi işlemleri, fiyat/hacim/tahmin sorguları ve iki adımlı portföy sıfırlama işlemlerini yerel ML.NET niyet sınıflandırıcı (`IntentParser`) ile yürütür.
@@ -79,8 +79,7 @@ dotnet test BorsaTahmin.sln --no-build
 # Yerel SQLite veritabanına fiyat, haber ve günlük duygu skorlarını çek
 dotnet run --project src/BorsaTahmin.Trainer -- sync
 
-# Aşama 1: Türkçe haber duygu modelini gerçek etiketlerle eğit (models/sentiment_model.zip)
-# Not: data/labels altındaki *sentetik*.csv dosyaları varsayılan olarak atlanır (--include-synthetic ile dahil edilebilir).
+# Aşama 1: Türkçe haber duygu modelini etiketli verilerle eğit (models/sentiment_model.zip)
 dotnet run --project src/BorsaTahmin.Trainer -- train-sentiment --data data/labels --out models
 
 # Aşama 2: Yerel SQLite veritabanından Model A ve Model B yön modellerini eğit
@@ -131,19 +130,17 @@ borsa-yon-tahmin/
 
 - **Uygulama Ayarları:** [`src/BorsaTahmin.App/appsettings.json`](src/BorsaTahmin.App/appsettings.json) — izlenen BIST hisseleri, RSS beslemeleri, `18:00` haber kesim saati (`NewsCutoffTime`), isteğe bağlı 2FA (`Auth:RequireTwoFactor`), otomatik ekran yenileme süresi (`AutoRefreshSeconds`) ve akıllı uyarı eşikleri.
 - **API Anahtarları:** Uygulama içi `Varlıklarım → API & Veri Kaynakları` sekmesinden AES-256-GCM ile şifreli olarak kaydedilebilir veya [`.env.example`](.env.example) içindeki ortam değişkenleriyle verilebilir. TCMB XML kurları, BtcTurk/Binance kripto fiyatları ve Yahoo Finance verileri anahtar olmadan çalışır.
-- **Kapsam Dışı Modüller:** Kripto, döviz, yurt dışı hisse, TEFAS ve API anahtarı ekranlarını içeren `Varlıklarım` modülü [`src/BorsaTahmin.App/appsettings.json`](src/BorsaTahmin.App/appsettings.json) içinde `"Features": { "Wealth": false }` yapılarak gizlenebilir.
+- **Opsiyonel Çoklu Varlık Modülü:** Kripto, döviz, yurt dışı hisse, TEFAS ve API kasasını içeren `Varlıklarım` modülü [`src/BorsaTahmin.App/appsettings.json`](src/BorsaTahmin.App/appsettings.json) içinde `"Features": { "Wealth": false }` yapılarak gizlenebilir.
 - **Kullanıcı Veri Klasörü** (`UserDataDirectory` boş bırakıldığında işletim sistemi standart uygulama veri klasörü kullanılır):
   - **macOS:** `~/Library/Application Support/BorsaTahmin/`
   - **Windows:** `%LocalAppData%\BorsaTahmin\`
   - **Linux:** `~/.local/share/BorsaTahmin/`
 
-  Bu klasörde yerel SQLite veritabanı (`borsa.db`), şifreli kullanıcı/kart kayıtları (`users.json`, `portfolios.json`), anahtar dosyaları, kullanıcıya özel eğitilmiş modeller (`models/`) ve günlük kayıtları (`logs/borsatahmin-yyyyMMdd.log`) tutulur.
+  Bu klasörde yerel SQLite veritabanı (`borsa.db`), şifreli kullanıcı/kart kayıtları (`users.json`, `portfolios.json`), kullanıcıya özel eğitilmiş modeller (`models/`) ve günlük kayıtları (`logs/borsatahmin-yyyyMMdd.log`) tutulur.
 
 ---
-
 
 ## Bilinen Sınırlamalar
 
 - **KAP ve GDELT veri kaynakları:** KAP bildirim servisi (`kap.org.tr`) zaman zaman erişim/başlık kısıtları nedeniyle yanıt vermeyebilmektedir (bu durumda diğer kaynaklar durdurulmaz ve `Veri Kaynakları` sayfasında uyarı gösterilir). GDELT ise sık isteklerde HTTP 429 hız sınırı uygular; istemci istekler arası bekleme ve `Retry-After` geri çekilmesiyle sınırlandırılmıştır.
-- **Şifreleme anahtarı koruması:** 2FA gizli anahtarları ve borsa/sistem API anahtarları AES-256-GCM ile şifrelenir. Ana şifreleme anahtarları **macOS'ta Keychain**, **Windows'ta CurrentUser DPAPI** ve **Linux'ta yalnızca sahibi okuyabilen `0600` izinli dosya** ile korunur; önceki düz `wealth-key.bin` ve `auth-master.key` dosyaları ilk erişimde otomatik olarak taşınır.
-- **Kapsam dışı varlık ekranları:** Çoklu varlık (`Varlıklarım`: kripto, döviz, yurt dışı hisse, TEFAS, API kasası) modülü temel gereksinim belgesi kapsamı dışında geliştirilmiştir; demo sırasında yalnızca BIST kapsamını göstermek için `"Features": { "Wealth": false }` ayarıyla kapatılabilir.
+- **Günlük piyasa verisi:** Prototipte ücretsiz/gecikmeli Yahoo Finance günlük OHLCV verisi kullanılır; canlı/kurumsal BIST akışı için yetkili veri dağıtıcısı (Matriks, ForInvest, Finnet) lisansı gerekir.
