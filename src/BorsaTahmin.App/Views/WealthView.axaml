@@ -589,12 +589,17 @@
                                 <TextBlock Text="Kullanıcı Kripto Borsa Bağlantısı (Sadece Okuma)" FontSize="13" FontWeight="SemiBold" />
                                 <ComboBox Classes="auth-select" ItemsSource="{Binding ExchangeNames}"
                                           SelectedItem="{Binding SelectedExchangeName}" HorizontalAlignment="Stretch" />
+                                <TextBlock Text="{Binding SelectedExchangeDescription}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
                                 <TextBox Classes="auth-input" Text="{Binding ExchangeApiKeyInput}" PlaceholderText="Read-Only API Key" PasswordChar="•" />
                                 <TextBox Classes="auth-input" Text="{Binding ExchangeApiSecretInput}" PlaceholderText="Read-Only API Secret" PasswordChar="•" />
                                 <CheckBox IsChecked="{Binding ExchangeReadOnlyConfirmed}"
                                           Content="Para çekme ve al-sat yetkisi kapalı (Sadece Okuma / Read-Only)" FontSize="11" />
-                                <Button Classes="accent" Content="Borsa Anahtarını Şifreli Bağla" Command="{Binding SaveUserExchangeCommand}"
-                                        HorizontalAlignment="Right" Padding="14,6" />
+                                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                    <Button Classes="secondary" Content="Bağlantıyı Test Et" Command="{Binding TestUserExchangeCommand}"
+                                            Padding="14,6" />
+                                    <Button Classes="accent" Content="Borsa Anahtarını Şifreli Bağla" Command="{Binding SaveUserExchangeCommand}"
+                                            Padding="14,6" />
+                                </StackPanel>
                             </StackPanel>
                         </Border>
                     </Grid>
@@ -619,6 +624,34 @@
                                                             Command="{Binding $parent[UserControl].((vm:WealthViewModel)DataContext).DeleteConnectionCommand}"
                                                             CommandParameter="{Binding}" />
                                                 </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="inset" Padding="16,14" IsVisible="{Binding HasExchangeBalances}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="{Binding ExchangeBalancesTitle}" FontSize="13" FontWeight="SemiBold" />
+                            <Grid ColumnDefinitions="1*,1.2*,1.2*,1.2*,1.2*" ColumnSpacing="10" Margin="0,0,0,2">
+                                <TextBlock Text="Varlık" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+                                <TextBlock Grid.Column="1" Text="Kullanılabilir" Classes="muted" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                <TextBlock Grid.Column="2" Text="Kilitli" Classes="muted" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                <TextBlock Grid.Column="3" Text="Toplam" Classes="muted" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                <TextBlock Grid.Column="4" Text="Tahmini TL" Classes="muted" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding ExchangeBalances}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ExchangeBalanceItemViewModel">
+                                        <Border BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,6">
+                                            <Grid ColumnDefinitions="1*,1.2*,1.2*,1.2*,1.2*" ColumnSpacing="10">
+                                                <TextBlock Text="{Binding Asset}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{Binding FreeText}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="2" Text="{Binding LockedText}" Classes="muted" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="3" Text="{Binding TotalText}" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="4" Text="{Binding TotalTryText}" Foreground="{StaticResource MintBrush}" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                             </Grid>
                                         </Border>
                                     </DataTemplate>

@@ -26,6 +26,7 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
     private readonly IMultiAssetQuoteService _quoteService;
     private readonly ISecureApiConnectionStore _apiStore;
     private readonly SystemApiProviderRegistry? _apiProviderRegistry;
+    private readonly CryptoExchangeProviderRegistry? _exchangeProviderRegistry;
     private readonly ILogger<WealthViewModel> _logger;
 
     private bool _loaded;
@@ -47,7 +48,8 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
         IMultiAssetQuoteService quoteService,
         ISecureApiConnectionStore apiStore,
         ILogger<WealthViewModel> logger,
-        SystemApiProviderRegistry? apiProviderRegistry = null) : base(messenger)
+        SystemApiProviderRegistry? apiProviderRegistry = null,
+        CryptoExchangeProviderRegistry? exchangeProviderRegistry = null) : base(messenger)
     {
         _auth = auth;
         _portfolioService = portfolioService;
@@ -55,6 +57,7 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
         _quoteService = quoteService;
         _apiStore = apiStore;
         _apiProviderRegistry = apiProviderRegistry;
+        _exchangeProviderRegistry = exchangeProviderRegistry;
         _logger = logger;
 
         AssetClassOptions = Enum.GetValues<AssetClass>()
@@ -114,6 +117,7 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
     public ObservableCollection<WealthTransactionRowViewModel> Transactions { get; } = [];
     public ObservableCollection<WealthLiabilityItemViewModel> Liabilities { get; } = [];
     public ObservableCollection<ApiConnectionItemViewModel> ApiConnections { get; } = [];
+    public ObservableCollection<ExchangeBalanceItemViewModel> ExchangeBalances { get; } = [];
     public ObservableCollection<SavedCardItemViewModel> SavedCards { get; } = [];
 
     [ObservableProperty]
@@ -390,7 +394,23 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
     private string _systemApiSecretInput = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedExchangeDescription))]
     private string _selectedExchangeName = "Binance";
+
+    public string SelectedExchangeDescription =>
+        _exchangeProviderRegistry?.Find(SelectedExchangeName)?.Description
+        ?? SelectedExchangeName switch
+        {
+            "Binance" => "X-MBX-APIKEY başlığı ve yerel HMAC-SHA256 imza ile yalnızca okuma yetkisi doğrulanıp canlı spot bakiyeler çekilir (para çekme/al-sat açıksa reddedilir).",
+            "BtcTurk" => "X-PCK, X-Stamp ve yerel HMAC-SHA256 imza (X-Signature) başlıklarıyla canlı salt okunur BtcTurk bakiyeleri çekilir.",
+            _ => "Anahtar biçimi doğrulanır ve yerel AES-256-GCM + işletim sistemi kasasında şifreli saklanır.",
+        };
+
+    [ObservableProperty]
+    private bool _hasExchangeBalances;
+
+    [ObservableProperty]
+    private string _exchangeBalancesTitle = "Canlı Borsa Bakiyeleri (Salt Okunur)";
 
     [ObservableProperty]
     private string _exchangeApiKeyInput = "";
@@ -435,6 +455,7 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
     [NotifyCanExecuteChangedFor(nameof(SaveSystemApiKeyCommand))]
     [NotifyCanExecuteChangedFor(nameof(TestSystemApiKeyCommand))]
     [NotifyCanExecuteChangedFor(nameof(TestSavedConnectionCommand))]
+    [NotifyCanExecuteChangedFor(nameof(TestUserExchangeCommand))]
     [NotifyCanExecuteChangedFor(nameof(SaveUserExchangeCommand))]
     private bool _isBusy;
 
@@ -1310,8 +1331,38 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
         {
             if (item.Scope != ApiConnectionScope.SystemProvider)
             {
+                var exchangeProvider = _exchangeProviderRegistry?.Find(item.ProviderName);
+                if (exchangeProvider is null)
+                {
+                    IsError = false;
+                    FeedbackMessage = $"{item.ProviderName} Read-Only borsa anahtarı AES-256-GCM ile şifreli kasada kayıtlıdır.";
+                    return;
+                }
+
+                var decryptedExchange = await _apiStore.DecryptConnectionAsync(CurrentUserEmail, item.Id, ct);
+                if (decryptedExchange is null || string.IsNullOrWhiteSpace(decryptedExchange.ApiKey))
+                {
+                    SetError($"{item.ProviderName} anahtarı çözülemedi.");
+                    return;
+                }
+
+                var exchangeResult = await exchangeProvider.FetchReadOnlyBalancesAsync(
+                    decryptedExchange.ApiKey,
+                    decryptedExchange.ApiSecret,
+                    ct);
+
+                if (!exchangeResult.Ok)
+                {
+                    ClearExchangeBalances();
+                    SetError(exchangeResult.Message);
+                    return;
+                }
+
+                ApplyExchangeBalances(exchangeProvider.ExchangeName, exchangeResult.Balances);
                 IsError = false;
-                FeedbackMessage = $"{item.ProviderName} Read-Only borsa anahtarı AES-256-GCM ile şifreli kasada kayıtlıdır.";
+                FeedbackMessage = exchangeResult.Permissions?.WarningMessage is { Length: > 0 } warn
+                    ? $"{exchangeResult.Message} Not: {warn}"
+                    : exchangeResult.Message;
                 return;
             }
 
@@ -1361,6 +1412,76 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
     }
 
     [RelayCommand(CanExecute = nameof(CanRun))]
+    private async Task TestUserExchangeAsync(CancellationToken ct = default)
+    {
+        ClearFeedback();
+        var exchangeName = SelectedExchangeName;
+        var provider = _exchangeProviderRegistry?.Find(exchangeName);
+        if (provider is null)
+        {
+            SetError($"{exchangeName} sağlayıcısı yapılandırılmadı.");
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            string? key;
+            string? secret;
+
+            if (!string.IsNullOrWhiteSpace(ExchangeApiKeyInput))
+            {
+                key = ExchangeApiKeyInput.Trim();
+                secret = ExchangeApiSecretInput;
+            }
+            else
+            {
+                var saved = ApiConnections.FirstOrDefault(c =>
+                    c.Scope == ApiConnectionScope.UserExchangeReadOnly
+                    && string.Equals(c.ProviderName, exchangeName, StringComparison.OrdinalIgnoreCase));
+                if (saved is null)
+                {
+                    SetError($"Önce {exchangeName} API anahtarını girin veya kaydedin.");
+                    return;
+                }
+
+                var decrypted = await _apiStore.DecryptConnectionAsync(CurrentUserEmail, saved.Id, ct);
+                key = decrypted?.ApiKey;
+                secret = decrypted?.ApiSecret;
+            }
+
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                SetError($"Önce {exchangeName} API anahtarını girin veya kaydedin.");
+                return;
+            }
+
+            var result = await provider.FetchReadOnlyBalancesAsync(key, secret, ct);
+            if (!result.Ok)
+            {
+                ClearExchangeBalances();
+                SetError(result.Message);
+                return;
+            }
+
+            ApplyExchangeBalances(provider.ExchangeName, result.Balances);
+            IsError = false;
+            FeedbackMessage = result.Permissions?.WarningMessage is { Length: > 0 } warn
+                ? $"{result.Message} Not: {warn}"
+                : result.Message;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "{Exchange} bağlantı testi sırasında hata oluştu", exchangeName);
+            SetError($"{exchangeName} bağlantı testi sırasında hata oluştu.");
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRun))]
     private async Task SaveUserExchangeAsync(CancellationToken ct = default)
     {
         ClearFeedback();
@@ -1379,9 +1500,28 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
         IsBusy = true;
         try
         {
+            var exchangeName = SelectedExchangeName;
+            var provider = _exchangeProviderRegistry?.Find(exchangeName);
+            ExchangeBalanceResult? verifiedResult = null;
+
+            if (provider is { SupportsLiveBalances: true })
+            {
+                verifiedResult = await provider.FetchReadOnlyBalancesAsync(
+                    ExchangeApiKeyInput,
+                    ExchangeApiSecretInput,
+                    ct);
+
+                if (!verifiedResult.Ok)
+                {
+                    ClearExchangeBalances();
+                    SetError(verifiedResult.Message);
+                    return;
+                }
+            }
+
             await _apiStore.SaveConnectionAsync(
                 CurrentUserEmail,
-                SelectedExchangeName,
+                exchangeName,
                 ApiConnectionScope.UserExchangeReadOnly,
                 ExchangeApiKeyInput,
                 ExchangeApiSecretInput,
@@ -1392,8 +1532,18 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
             ExchangeApiSecretInput = "";
             ExchangeReadOnlyConfirmed = false;
             await RefreshAsync(ct);
+
+            if (verifiedResult is not null)
+            {
+                ApplyExchangeBalances(exchangeName, verifiedResult.Balances);
+            }
+
             IsError = false;
-            FeedbackMessage = $"{SelectedExchangeName} (Read-Only) bağlantısı AES-256-GCM ile şifrelenerek kaydedildi.";
+            FeedbackMessage = verifiedResult is not null
+                ? verifiedResult.Permissions?.WarningMessage is { Length: > 0 } warn
+                    ? $"{exchangeName} doğrulandı ve şifrelenerek kaydedildi. {verifiedResult.Balances.Count} varlık yüklendi. Not: {warn}"
+                    : $"{exchangeName} (Read-Only) doğrulandı, AES-256-GCM ile şifrelenerek kaydedildi ve {verifiedResult.Balances.Count} varlık yüklendi."
+                : $"{exchangeName} (Read-Only) bağlantısı AES-256-GCM ile şifrelenerek kaydedildi.";
         }
         catch (Exception ex)
         {
@@ -1403,6 +1553,54 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
         {
             IsBusy = false;
         }
+    }
+
+    private void ClearExchangeBalances()
+    {
+        ExchangeBalances.Clear();
+        HasExchangeBalances = false;
+    }
+
+    private void ApplyExchangeBalances(string exchangeName, IReadOnlyList<ExchangeAssetBalance> balances)
+    {
+        ExchangeBalances.Clear();
+        foreach (var b in balances)
+        {
+            var unitTry = ResolveExchangeAssetTryPrice(b.Asset);
+            var totalTry = unitTry > 0m ? Math.Round(b.Total * unitTry, 2) : 0m;
+            ExchangeBalances.Add(new ExchangeBalanceItemViewModel(b, totalTry));
+        }
+
+        ExchangeBalancesTitle = $"{exchangeName} — Canlı Borsa Bakiyeleri (Salt Okunur)";
+        HasExchangeBalances = ExchangeBalances.Count > 0;
+    }
+
+    private decimal ResolveExchangeAssetTryPrice(string asset)
+    {
+        if (string.Equals(asset, "TRY", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(asset, "TL", StringComparison.OrdinalIgnoreCase))
+        {
+            return 1m;
+        }
+
+        if (_quotesBySymbol.TryGetValue(asset, out var quote) && quote.PriceTry > 0m)
+        {
+            return quote.PriceTry;
+        }
+
+        if (_fxToTry.TryGetValue(asset, out var fx) && fx > 0m)
+        {
+            return fx;
+        }
+
+        if (asset.Equals("USDT", StringComparison.OrdinalIgnoreCase)
+            || asset.Equals("USDC", StringComparison.OrdinalIgnoreCase)
+            || asset.Equals("FDUSD", StringComparison.OrdinalIgnoreCase))
+        {
+            return _fxToTry.TryGetValue("USD", out var usd) ? usd : 0m;
+        }
+
+        return 0m;
     }
 
     [RelayCommand]
@@ -1835,6 +2033,26 @@ public sealed class ApiConnectionItemViewModel(ApiConnection c)
     public string ScopeText => c.Scope == ApiConnectionScope.SystemProvider ? "Sistem (.env)" : "Borsa (Read-Only)";
     public string MaskedKey => c.MaskedKey;
     public string StatusText => c.IsReadOnlyConfirmed ? "AES-256 Şifreli · Salt Okunur" : "AES-256 Şifreli";
+}
+
+public sealed class ExchangeBalanceItemViewModel(ExchangeAssetBalance balance, decimal totalValueTry)
+{
+    public string Asset => balance.Asset;
+    public string FreeText => FormatCryptoAmount(balance.Free);
+    public string LockedText => FormatCryptoAmount(balance.Locked);
+    public string TotalText => FormatCryptoAmount(balance.Total);
+    public string TotalTryText => totalValueTry > 0m ? WealthViewModel.FormatMoney(totalValueTry, "TRY") : "—";
+
+    private static string FormatCryptoAmount(decimal value)
+    {
+        if (value == 0m)
+        {
+            return "0";
+        }
+
+        var formatted = string.Format(WealthViewModel.Turkish, "{0:N8}", value);
+        return formatted.TrimEnd('0').TrimEnd(',');
+    }
 }
 
 public sealed partial class WealthQuickFilterItem(string key, string label, AssetClass? assetClass) : ObservableObject
