@@ -25,7 +25,7 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
     private readonly IWealthRepository _wealthRepo;
     private readonly IMultiAssetQuoteService _quoteService;
     private readonly ISecureApiConnectionStore _apiStore;
-    private readonly TwelveDataPriceProvider? _twelveDataProvider;
+    private readonly SystemApiProviderRegistry? _apiProviderRegistry;
     private readonly ILogger<WealthViewModel> _logger;
 
     private bool _loaded;
@@ -47,14 +47,14 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
         IMultiAssetQuoteService quoteService,
         ISecureApiConnectionStore apiStore,
         ILogger<WealthViewModel> logger,
-        TwelveDataPriceProvider? twelveDataProvider = null) : base(messenger)
+        SystemApiProviderRegistry? apiProviderRegistry = null) : base(messenger)
     {
         _auth = auth;
         _portfolioService = portfolioService;
         _wealthRepo = wealthRepo;
         _quoteService = quoteService;
         _apiStore = apiStore;
-        _twelveDataProvider = twelveDataProvider;
+        _apiProviderRegistry = apiProviderRegistry;
         _logger = logger;
 
         AssetClassOptions = Enum.GetValues<AssetClass>()
@@ -374,12 +374,12 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
 
     public string SelectedSystemProviderDescription => SelectedSystemProviderName switch
     {
-        "TCMB_EVDS_API_KEY" => "TCMB EVDS resmi serileri (enflasyon/TÜFE, politika faizi ve tarihsel kur arşivi) için kullanılır. Günlük kurlar TCMB XML üzerinden anahtarsız zaten çekilir.",
-        "MATRIKS_API_KEY" => "Lisanslı canlı/gecikmesiz BIST hisse, VİOP ve KAP kurumsal veri akışı için kullanılır. Prototip aşamasında Yahoo Finance üzerinden ücretsiz çekim yapılır.",
+        "TCMB_EVDS_API_KEY" => "Resmî TCMB EVDS döviz satış kurlarını (USD, EUR, GBP, CHF) canlı çeker; kayıtlıysa ExchangeRate-API üzerinde önceliklidir.",
+        "MATRIKS_API_KEY" => "Lisanslı kurumsal BIST, VİOP ve KAP akışı içindir. Anahtar biçimi doğrulanır ve şifreli kasada saklanır; prototipte Yahoo Finance kullanılır.",
         "TWELVE_DATA_API_KEY" => "ABD hisseleri ve SPY ETF için canlı REST API anahtarıdır (kayıtlıysa Twelve Data öncelikli kullanılır, yoksa Yahoo Finance devreye girer).",
-        "COINGECKO_API_KEY" => "Kripto paraların piyasa değeri, sıralama ve uzun tarihsel verileri için kullanılır. Anlık fiyatlar BtcTurk/Binance üzerinden anahtarsız gelir.",
-        "EXCHANGERATE_API_KEY" => "Global çapraz döviz kurları (EUR/USD, GBP/TRY vb.) için yedek doğrulama servisi sağlar.",
-        "OPEN_BANKING_CLIENT_ID" => "TCMB lisanslı Açık Bankacılık (HBHS) entegratörleriyle banka vadesiz hesap bakiyelerini otomatik çekmek için kullanılır.",
+        "COINGECKO_API_KEY" => "Kripto paraları (BTC, ETH, USDT, USDC, SOL, AVAX, XRP) canlı CoinGecko API'sinden çeker; yoksa BtcTurk/Binance kullanılır.",
+        "EXCHANGERATE_API_KEY" => "USD, EUR, GBP ve CHF kurlarını canlı ExchangeRate-API v6 servisinden çeker; hata veya boş yanıtta TCMB XML korunur.",
+        "OPEN_BANKING_CLIENT_ID" => "TCMB lisanslı Açık Bankacılık (HBHS) entegratörleri içindir. mTLS sertifikası gerektirdiği için anahtar biçimi doğrulanır ve şifreli kasada saklanır.",
         _ => "Kurumsal veya yedek veri sağlayıcı API anahtarını yerel AES-256-GCM kasasında saklar.",
     };
 
@@ -434,6 +434,7 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
     [NotifyCanExecuteChangedFor(nameof(AddLiabilityCommand))]
     [NotifyCanExecuteChangedFor(nameof(SaveSystemApiKeyCommand))]
     [NotifyCanExecuteChangedFor(nameof(TestSystemApiKeyCommand))]
+    [NotifyCanExecuteChangedFor(nameof(TestSavedConnectionCommand))]
     [NotifyCanExecuteChangedFor(nameof(SaveUserExchangeCommand))]
     private bool _isBusy;
 
@@ -1195,18 +1196,19 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
             SystemApiKeyInput = "";
             SystemApiSecretInput = "";
 
-            if (string.Equals(providerName, TwelveDataPriceProvider.ApiKeyEnvName, StringComparison.OrdinalIgnoreCase))
+            var provider = _apiProviderRegistry?.Find(providerName);
+            if (provider is { SupportsLiveQuotes: true })
             {
                 var syncReport = await _quoteService.SyncQuotesAndFxAsync(ct);
                 await RefreshAsync(ct);
                 IsError = false;
-                if (syncReport.ActiveSources.Contains(TwelveDataPriceProvider.SourceName, StringComparer.OrdinalIgnoreCase))
+                if (syncReport.ActiveSources.Contains(provider.DisplaySourceName, StringComparer.OrdinalIgnoreCase))
                 {
-                    FeedbackMessage = $"{providerName} şifrelenip kaydedildi ve ABD hisse fiyatları {TwelveDataPriceProvider.SourceName} üzerinden güncellendi.";
+                    FeedbackMessage = $"{providerName} şifrelenip kaydedildi ve canlı veriler {provider.DisplaySourceName} üzerinden güncellendi.";
                 }
                 else
                 {
-                    var warn = syncReport.Warnings.FirstOrDefault(w => w.Contains(TwelveDataPriceProvider.SourceName, StringComparison.OrdinalIgnoreCase));
+                    var warn = syncReport.Warnings.FirstOrDefault(w => w.Contains(provider.DisplaySourceName, StringComparison.OrdinalIgnoreCase));
                     FeedbackMessage = warn is not null
                         ? $"{providerName} kaydedildi ancak canlı çekim uyarı verdi: {warn}"
                         : $"{providerName} anahtarı AES-256-GCM ile şifrelenip kaydedildi.";
@@ -1233,16 +1235,11 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
     private async Task TestSystemApiKeyAsync(CancellationToken ct = default)
     {
         ClearFeedback();
-        if (!string.Equals(SelectedSystemProviderName, TwelveDataPriceProvider.ApiKeyEnvName, StringComparison.OrdinalIgnoreCase))
+        var providerName = SelectedSystemProviderName;
+        var provider = _apiProviderRegistry?.Find(providerName);
+        if (provider is null)
         {
-            IsError = false;
-            FeedbackMessage = $"{SelectedSystemProviderName} için canlı bağlantı testi henüz desteklenmiyor; anahtar şifreli kasada saklanır.";
-            return;
-        }
-
-        if (_twelveDataProvider is null)
-        {
-            SetError("Twelve Data sağlayıcısı yapılandırılmadı.");
+            SetError($"{providerName} sağlayıcısı yapılandırılmadı.");
             return;
         }
 
@@ -1252,38 +1249,110 @@ public sealed partial class WealthViewModel : ViewModelBase, IRecipient<DataRefr
             var usingInputKey = !string.IsNullOrWhiteSpace(SystemApiKeyInput);
             var key = usingInputKey
                 ? SystemApiKeyInput.Trim()
-                : await _apiStore.ResolveSystemApiKeyAsync(TwelveDataPriceProvider.ApiKeyEnvName, CurrentUserEmail, ct);
+                : await _apiStore.ResolveSystemApiKeyAsync(providerName, CurrentUserEmail, ct);
+            var secret = usingInputKey ? SystemApiSecretInput : null;
 
             if (string.IsNullOrWhiteSpace(key))
             {
-                SetError("Önce TWELVE_DATA_API_KEY girin veya kaydedin.");
+                SetError($"Önce {providerName} girin veya kaydedin.");
                 return;
             }
 
-            var (ok, message) = await _twelveDataProvider.TestConnectionAsync(key, ct);
-            if (!ok)
+            var testResult = await provider.TestConnectionAsync(key, secret, ct);
+            if (!testResult.Ok)
             {
-                SetError(message);
+                SetError(testResult.Message);
                 return;
             }
 
             if (usingInputKey)
             {
                 IsError = false;
-                FeedbackMessage = $"{message} Kullanmak için 'Şifreli Kaydet' düğmesine basın.";
+                FeedbackMessage = provider.SupportsLiveQuotes
+                    ? $"{testResult.Message} Kullanmak için 'Şifreli Kaydet' düğmesine basın."
+                    : testResult.Message;
             }
-            else
+            else if (provider.SupportsLiveQuotes)
             {
                 await _quoteService.SyncQuotesAndFxAsync(ct);
                 await RefreshAsync(ct);
                 IsError = false;
-                FeedbackMessage = $"{message} ABD hisse fiyatları Twelve Data kaynağından güncellendi.";
+                FeedbackMessage = $"{testResult.Message} Veriler {provider.DisplaySourceName} kaynağından güncellendi.";
+            }
+            else
+            {
+                IsError = false;
+                FeedbackMessage = testResult.Message;
             }
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Twelve Data bağlantı testi sırasında hata oluştu");
-            SetError("Twelve Data bağlantı testi sırasında hata oluştu.");
+            _logger.LogWarning(ex, "{Provider} bağlantı testi sırasında hata oluştu", providerName);
+            SetError($"{providerName} bağlantı testi sırasında hata oluştu.");
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRun))]
+    private async Task TestSavedConnectionAsync(ApiConnectionItemViewModel? item, CancellationToken ct = default)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        ClearFeedback();
+        IsBusy = true;
+        try
+        {
+            if (item.Scope != ApiConnectionScope.SystemProvider)
+            {
+                IsError = false;
+                FeedbackMessage = $"{item.ProviderName} Read-Only borsa anahtarı AES-256-GCM ile şifreli kasada kayıtlıdır.";
+                return;
+            }
+
+            var provider = _apiProviderRegistry?.Find(item.ProviderName);
+            if (provider is null)
+            {
+                SetError($"{item.ProviderName} sağlayıcısı yapılandırılmadı.");
+                return;
+            }
+
+            var decrypted = await _apiStore.DecryptConnectionAsync(CurrentUserEmail, item.Id, ct);
+            if (decrypted is null || string.IsNullOrWhiteSpace(decrypted.ApiKey))
+            {
+                SetError($"{item.ProviderName} anahtarı çözülemedi.");
+                return;
+            }
+
+            var testResult = await provider.TestConnectionAsync(decrypted.ApiKey, decrypted.ApiSecret, ct);
+            if (!testResult.Ok)
+            {
+                SetError(testResult.Message);
+                return;
+            }
+
+            if (provider.SupportsLiveQuotes)
+            {
+                await _quoteService.SyncQuotesAndFxAsync(ct);
+                await RefreshAsync(ct);
+                IsError = false;
+                FeedbackMessage = $"{testResult.Message} Veriler {provider.DisplaySourceName} kaynağından güncellendi.";
+            }
+            else
+            {
+                IsError = false;
+                FeedbackMessage = testResult.Message;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Kayıtlı bağlantı testi başarısız: {Provider}", item.ProviderName);
+            SetError($"{item.ProviderName} bağlantı testi sırasında hata oluştu.");
         }
         finally
         {
@@ -1761,6 +1830,7 @@ public sealed class WealthLiabilityItemViewModel(WealthLiability l, decimal prin
 public sealed class ApiConnectionItemViewModel(ApiConnection c)
 {
     public Guid Id => c.Id;
+    public ApiConnectionScope Scope => c.Scope;
     public string ProviderName => c.ProviderName;
     public string ScopeText => c.Scope == ApiConnectionScope.SystemProvider ? "Sistem (.env)" : "Borsa (Read-Only)";
     public string MaskedKey => c.MaskedKey;

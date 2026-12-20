@@ -10,9 +10,34 @@ namespace BorsaTahmin.Data.Providers;
 /// Twelve Data REST API'sinden çeker (ücretsiz 8 kredi/dk limitine uyumlu: 7 sembol).
 /// </summary>
 public sealed class TwelveDataPriceProvider(HttpClient httpClient, ILogger<TwelveDataPriceProvider> logger)
+    : ISystemApiKeyProvider
 {
     public const string ApiKeyEnvName = "TWELVE_DATA_API_KEY";
     public const string SourceName = "Twelve Data";
+
+    public string ProviderKey => ApiKeyEnvName;
+    public string DisplaySourceName => SourceName;
+    public bool SupportsLiveQuotes => true;
+    public bool ProvidesFxRates => false;
+    public int Priority => 10;
+
+    async Task<ApiKeyTestResult> ISystemApiKeyProvider.TestConnectionAsync(
+        string apiKey,
+        string? apiSecret,
+        CancellationToken ct)
+    {
+        var (ok, message) = await TestConnectionAsync(apiKey, ct);
+        return new ApiKeyTestResult(ok, message);
+    }
+
+    async Task<ExternalMarketFetchResult> ISystemApiKeyProvider.FetchMarketDataAsync(
+        string apiKey,
+        decimal currentUsdTry,
+        CancellationToken ct)
+    {
+        var (quotes, error) = await FetchUsQuotesAsync(apiKey, currentUsdTry, ct);
+        return new ExternalMarketFetchResult([], quotes, error);
+    }
 
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 

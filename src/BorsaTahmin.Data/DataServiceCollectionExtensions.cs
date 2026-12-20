@@ -53,6 +53,12 @@ public static class DataServiceCollectionExtensions
             .AddHttpMessageHandler<HttpRetryHandler>();
         services.AddHttpClient<TwelveDataPriceProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
             .AddHttpMessageHandler<HttpRetryHandler>();
+        services.AddHttpClient<CoinGeckoPriceProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .AddHttpMessageHandler<HttpRetryHandler>();
+        services.AddHttpClient<ExchangeRateApiProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .AddHttpMessageHandler<HttpRetryHandler>();
+        services.AddHttpClient<TcmbEvdsFxProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .AddHttpMessageHandler<HttpRetryHandler>();
         services.AddHttpClient<HistoricalNewsBackfillService>(client => client.Timeout = TimeSpan.FromSeconds(25))
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
             {
@@ -64,6 +70,16 @@ public static class DataServiceCollectionExtensions
         services.AddSingleton<INewsProvider>(sp => sp.GetRequiredService<RssNewsProvider>());
         services.AddSingleton<INewsProvider>(sp => sp.GetRequiredService<GdeltNewsProvider>());
         services.AddSingleton<INewsProvider>(sp => sp.GetRequiredService<KapNewsProvider>());
+
+        services.AddSingleton<ISystemApiKeyProvider>(sp => sp.GetRequiredService<TwelveDataPriceProvider>());
+        services.AddSingleton<ISystemApiKeyProvider>(sp => sp.GetRequiredService<CoinGeckoPriceProvider>());
+        services.AddSingleton<ISystemApiKeyProvider>(sp => sp.GetRequiredService<ExchangeRateApiProvider>());
+        services.AddSingleton<ISystemApiKeyProvider>(sp => sp.GetRequiredService<TcmbEvdsFxProvider>());
+        services.AddSingleton<ISystemApiKeyProvider>(_ =>
+            new InstitutionalApiKeyProvider(InstitutionalApiKeyProvider.MatriksKeyEnvName, "Matriks"));
+        services.AddSingleton<ISystemApiKeyProvider>(_ =>
+            new InstitutionalApiKeyProvider(InstitutionalApiKeyProvider.OpenBankingClientIdEnvName, "Açık Bankacılık"));
+        services.AddSingleton<SystemApiProviderRegistry>();
 
         services.AddSingleton<IWealthRepository, SqliteWealthRepository>();
         services.AddSingleton<ISecureApiConnectionStore, SecureApiConnectionStore>();

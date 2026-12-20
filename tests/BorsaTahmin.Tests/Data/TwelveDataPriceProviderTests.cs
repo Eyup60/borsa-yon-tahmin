@@ -144,9 +144,10 @@ public sealed class TwelveDataPriceProviderTests
                 "application/json")
         })), NullLogger<TwelveDataPriceProvider>.Instance);
 
+        var registry = new SystemApiProviderRegistry([twelve]);
         var apiStore = Substitute.For<ISecureApiConnectionStore>();
         var service = new MultiAssetMarketDataService(
-            wealthRepo, marketRepo, tcmb, crypto, global, twelve, apiStore, appOptions, NullLogger<MultiAssetMarketDataService>.Instance);
+            wealthRepo, marketRepo, tcmb, crypto, global, registry, apiStore, appOptions, NullLogger<MultiAssetMarketDataService>.Instance);
 
         // 1) Anahtar yok -> Yahoo Finance kullanılır
         apiStore.ResolveSystemApiKeyAsync(TwelveDataPriceProvider.ApiKeyEnvName, Arg.Any<string>(), Arg.Any<CancellationToken>())

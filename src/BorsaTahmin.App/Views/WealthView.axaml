@@ -611,9 +611,14 @@
                                                 <TextBlock Grid.Column="1" Text="{Binding ScopeText}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
                                                 <TextBlock Grid.Column="2" Text="{Binding MaskedKey}" FontSize="12" VerticalAlignment="Center" />
                                                 <TextBlock Grid.Column="3" Text="{Binding StatusText}" Foreground="{StaticResource MintBrush}" FontSize="11" VerticalAlignment="Center" />
-                                                <Button Grid.Column="4" Classes="danger-outline" Content="Sil" Padding="10,3" FontSize="11"
-                                                        Command="{Binding $parent[UserControl].((vm:WealthViewModel)DataContext).DeleteConnectionCommand}"
-                                                        CommandParameter="{Binding}" />
+                                                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                    <Button Classes="secondary" Content="Test Et" Padding="10,3" FontSize="11"
+                                                            Command="{Binding $parent[UserControl].((vm:WealthViewModel)DataContext).TestSavedConnectionCommand}"
+                                                            CommandParameter="{Binding}" />
+                                                    <Button Classes="danger-outline" Content="Sil" Padding="10,3" FontSize="11"
+                                                            Command="{Binding $parent[UserControl].((vm:WealthViewModel)DataContext).DeleteConnectionCommand}"
+                                                            CommandParameter="{Binding}" />
+                                                </StackPanel>
                                             </Grid>
                                         </Border>
                                     </DataTemplate>
