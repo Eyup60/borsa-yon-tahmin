@@ -59,6 +59,10 @@ public static class DataServiceCollectionExtensions
             .AddHttpMessageHandler<HttpRetryHandler>();
         services.AddHttpClient<TcmbEvdsFxProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
             .AddHttpMessageHandler<HttpRetryHandler>();
+        services.AddHttpClient<BinanceExchangeProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .AddHttpMessageHandler<HttpRetryHandler>();
+        services.AddHttpClient<BtcTurkExchangeProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .AddHttpMessageHandler<HttpRetryHandler>();
         services.AddHttpClient<HistoricalNewsBackfillService>(client => client.Timeout = TimeSpan.FromSeconds(25))
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
             {
@@ -80,6 +84,16 @@ public static class DataServiceCollectionExtensions
         services.AddSingleton<ISystemApiKeyProvider>(_ =>
             new InstitutionalApiKeyProvider(InstitutionalApiKeyProvider.OpenBankingClientIdEnvName, "Açık Bankacılık"));
         services.AddSingleton<SystemApiProviderRegistry>();
+
+        services.AddSingleton<IUserCryptoExchangeProvider>(sp => sp.GetRequiredService<BinanceExchangeProvider>());
+        services.AddSingleton<IUserCryptoExchangeProvider>(sp => sp.GetRequiredService<BtcTurkExchangeProvider>());
+        services.AddSingleton<IUserCryptoExchangeProvider>(_ => new ReadOnlyExchangeFallbackProvider(
+            "Paribu",
+            "Canlı bakiye adaptörü bu sürümde yok; anahtar biçimi doğrulanır ve yerel AES-256-GCM + işletim sistemi kasasında şifreli saklanır."));
+        services.AddSingleton<IUserCryptoExchangeProvider>(_ => new ReadOnlyExchangeFallbackProvider(
+            "Coinbase",
+            "Canlı bakiye adaptörü bu sürümde yok; anahtar biçimi doğrulanır ve yerel AES-256-GCM + işletim sistemi kasasında şifreli saklanır."));
+        services.AddSingleton<CryptoExchangeProviderRegistry>();
 
         services.AddSingleton<IWealthRepository, SqliteWealthRepository>();
         services.AddSingleton<ISecureApiConnectionStore, SecureApiConnectionStore>();
